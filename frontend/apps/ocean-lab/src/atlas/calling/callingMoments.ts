@@ -1,14 +1,16 @@
 import type { Moment } from '../captainLog/moments';
 import type { Gain } from '../quest/rewards';
-import { silver } from '../tradeDesk';
+import { coins } from '../quest/coins';
 import { legText, say, workTitle } from './callingGuide';
 import {
+  badgeOf,
   callings,
   endOf,
   legsOf,
   levelOf,
   openPairs,
   rates,
+  readBadge,
   turning,
   workById,
   type CallingRecord,
@@ -76,7 +78,7 @@ export function paidMoment(last: Known, next: Known, hand: Task, settled: Settle
   const gains: Gain[] = [
     silverMinor === undefined
       ? { kind: 'silver', what: 'The pay', where: 'In your purse. Another page of yours received it.' }
-      : { kind: 'silver', what: `+${silver(silverMinor).replace(/\.00$/, '')} silver`, where: 'In your purse.' },
+      : { kind: 'silver', what: '+' + coins(silverMinor), where: 'In your purse.' },
   ];
   for (const { id } of callings) {
     const more = (next.record.xp[id] ?? 0) - (last.record.xp[id] ?? 0);
@@ -88,7 +90,15 @@ export function paidMoment(last: Known, next: Known, hand: Task, settled: Settle
     });
     const level = levelOf(next.record, id);
     if (level > levelOf(last.record, id))
-      gains.push({ kind: 'title', what: 'A new title: ' + titleOf(id, level)!, where: 'Beside your name.' });
+      gains.push({
+        kind: 'title',
+        what: 'A new title: ' + titleOf(id, level)!,
+        // Others see only the calling that has come farthest.
+        where:
+          readBadge(badgeOf(next.record))?.calling === id
+            ? 'Beside your name.'
+            : 'On the Commissions page of your log.',
+      });
   }
   if (renown) gains.push({ kind: 'renown', what: `+${renown} renown`, where: 'It counts for your rank, in the log.' });
   const regard = (id: string, now: number) => next.record.regard[id] === now && last.record.regard[id] !== now;
@@ -110,6 +120,7 @@ export function paidMoment(last: Known, next: Known, hand: Task, settled: Settle
     kind: 'paid',
     title: say(taleOf(hand.work).ends[hand.end!]!.done, hand),
     detail: workTitle(hand),
+    ...(crosses && { closed: 'The commission is over' }),
     renown: 0,
     patron: workById.get(hand.work)!.patron,
     keep: true,

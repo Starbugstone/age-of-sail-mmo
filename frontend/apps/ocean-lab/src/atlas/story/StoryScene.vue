@@ -93,7 +93,9 @@ const result = computed(() => {
   const t = told.value;
   const port = props.stories.state.value?.done.find((d) => d[0] === encounter?.id)?.[4];
   return t && chosen.value && end.value
-    ? brought(t, chosen.value, end.value, port ?? '', ornament.value?.id).filter((g) => g.kind !== 'ornament')
+    ? brought(t, chosen.value, end.value, port ?? '', ornament.value?.id).filter(
+        (g) => !ornament.value || g.kind !== 'ornament',
+      )
     : [];
 });
 const gains = computed(() => result.value.filter((g) => !g.loss));
@@ -154,7 +156,7 @@ onMounted(() => {
     // The preview counts the choices of the fleet's other captains, so nothing is chosen on an old one.
     void run(async () => {
       if (!(await props.stories.renew()))
-        failure.value = 'The latest news did not reach the ship. Your standing may move by less than this page says.';
+        failure.value = 'The latest news did not reach the ship. Your standing may not move as this page says.';
     });
     void count().catch(() => undefined);
   }
@@ -207,7 +209,7 @@ onMounted(() => {
           </p>
           <ul class="choices" aria-label="What do you do?">
             <li
-              v-for="{ choice, pays, risks, later, unsure, quietH: quiet, hand: who, bar: why } in options"
+              v-for="{ choice, pays, risks, likes, later, unsure, quietH: quiet, hand: who, bar: why } in options"
               :key="choice.id"
             >
               <button
@@ -230,6 +232,7 @@ onMounted(() => {
                       >. If it goes badly: <b v-for="risk in risks" :key="risk">{{ risk }}</b></template
                     ></span
                   >
+                  <span v-if="likes"><i>Standing</i> {{ likes }}</span>
                   <span v-for="step in later" :key="step"><i>Later</i> {{ step }}</span>
                   <span v-if="quiet"><i>Then</i> the next story waits {{ counted(quiet, 'real hour') }}</span>
                 </span>

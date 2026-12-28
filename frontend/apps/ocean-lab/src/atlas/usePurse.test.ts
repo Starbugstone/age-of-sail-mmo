@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { read, watchReplies } from './marketRequest';
+import { read, readAgain, watchReplies } from './marketRequest';
 import { soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
 import { readNews } from './captainLog/serverLog';
@@ -177,6 +177,16 @@ it('reads a solo save after each write that can change it', () => {
   expect(waiting()).toEqual([]);
 });
 
+it('trusts no receipt of an order from before a reload', async () => {
+  void purse.check();
+  await answer('captain/inventory', { purse: 28000 });
+  void readAgain('captain/calling', order);
+  await answer('captain/calling', { receipt: { purseMinor: 30100 } });
+  expect(purse.minor.value).toBe(28000);
+  await vi.advanceTimersByTimeAsync(1000);
+  await answer('captain/inventory', { purse: 28400 });
+  expect(purse.minor.value).toBe(28400);
+});
 it.each(['captain/calling', 'captain/company'])('trusts no old receipt of %s after a lost answer', async (path) => {
   void read(path, order).catch(() => undefined);
   await answer(path, {}, 502);

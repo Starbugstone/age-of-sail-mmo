@@ -84,13 +84,13 @@ export const losesCaptain = (e: unknown) => e instanceof Error && 'code' in e &&
  * Told of every request made here, then of its reply (nothing when it failed), so the purse on the
  * HUD follows the replies the game asks for anyway (usePurse.ts).
  */
-export type ReplyWatch = (path: string, order: boolean) => (reply?: unknown) => void;
+export type ReplyWatch = (path: string, order: boolean, again?: boolean) => (reply?: unknown) => void;
 let replies: ReplyWatch | undefined;
 export function watchReplies(next: ReplyWatch | undefined) {
   replies = next;
 }
 /** For an order sent by another module whose reply moves the purse or the hold. */
-export const watched: ReplyWatch = (path, order) => replies?.(path, order) ?? (() => undefined);
+export const watched: ReplyWatch = (path, order, again) => replies?.(path, order, again) ?? (() => undefined);
 
 export type NoteOrder = { commandId: string; epoch: number } & (
   { recipient: string; port: string; priceMinor: number } | { seller: number; offerId: string }
@@ -111,8 +111,14 @@ type Outgoing =
   | { epoch: number; sight: string }
   | { dress: Dress };
 
-export async function read<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch) {
-  const settled = watched(path, !!order);
+export async function read<T>(
+  path: string,
+  order?: Outgoing,
+  signal?: AbortSignal,
+  fetchImpl?: typeof fetch,
+  again = false,
+) {
+  const settled = watched(path, !!order, again);
   const reply = await send<T>(path, order, signal, fetchImpl).catch((e: unknown) => {
     settled();
     throw e;
@@ -121,6 +127,8 @@ export async function read<T>(path: string, order?: Outgoing, signal?: AbortSign
   if (order) passNews(reply);
   return reply;
 }
+/** An order from before a reload or a lost answer: what its receipt says of the purse may be old by now. */
+export const readAgain = <T>(path: string, order: Outgoing) => read<T>(path, order, undefined, undefined, true);
 async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<T> {
   if (order && helm.moored && !(await berthKept())) throw Error('The mooring ended. ' + unconfirmed);
   const { status, ok, body } = await apiRequest(path, {

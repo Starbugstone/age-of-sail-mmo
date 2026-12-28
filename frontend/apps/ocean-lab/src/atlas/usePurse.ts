@@ -98,7 +98,7 @@ export function createPurse(online: boolean, base: SoloStore, asked: ReturnType<
     clearTimeout(timer);
     timer = setTimeout(() => void check(), delayMs);
   }
-  function reply(path: string, order: boolean) {
+  function reply(path: string, order: boolean, again = false) {
     const paying = order && paid.test(path);
     if (paying) ++sailing;
     const begun = paying ? ++settled : settled;
@@ -107,7 +107,7 @@ export function createPurse(online: boolean, base: SoloStore, asked: ReturnType<
         --sailing;
         ++settled;
       }
-      const old = paying && body !== undefined && unanswered.delete(path);
+      const old = (paying && body !== undefined && unanswered.delete(path)) || again;
       if (paying && body === undefined && receipts.test(path)) unanswered.add(path);
       const purse = old ? undefined : purseIn(path, body);
       if (purse !== undefined && (paying || (!sailing && begun === settled))) {

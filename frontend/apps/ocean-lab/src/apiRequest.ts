@@ -10,6 +10,8 @@ import { SESSION_ENDED } from './sessionEvents';
 // The demo bundle carries no API path (pages.yml checks it): Vite folds this test.
 const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
 const KEPT = 24;
+/** No order waits longer for its answer. */
+export const TIMEOUT_MS = 10_000;
 
 export type ApiAnswer = { readonly status: number; readonly ok: boolean; readonly body: unknown };
 export type ApiOptions = {
@@ -46,7 +48,7 @@ export function forgetAnswers() {
 }
 
 async function exchange(path: string, options: ApiOptions): Promise<Raw> {
-  const { method = 'GET', signal, timeoutMs = 10_000, fetch: send = fetch } = options;
+  const { method = 'GET', signal, timeoutMs = TIMEOUT_MS, fetch: send = fetch } = options;
   const timeout = AbortSignal.timeout(timeoutMs);
   const known = method === 'GET' ? held.get(path) : undefined;
   const headers: Record<string, string> = { Accept: 'application/json' };

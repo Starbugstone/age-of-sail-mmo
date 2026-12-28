@@ -378,6 +378,69 @@ describe('useStories', () => {
     expect(book.unanswered('swimmer')).toBeUndefined();
     expect(told).toHaveLength(1);
   });
+  const orderOf = (i: number) =>
+    JSON.parse((fetched.mock.calls[i]![1] as RequestInit).body as string) as Record<string, unknown>;
+  it('keeps the unanswered choice of one story while another is chosen', async () => {
+    const store = memoryStore();
+    const book = mount(true, store);
+    await at(reading(barcelona));
+    fetched.mockRejectedValue(new Error('offline'));
+    await expect(book.choose('swimmer', 'point')).rejects.toThrow();
+    await expect(book.choose('lamps-1', 'copy')).rejects.toThrow();
+    stop();
+    const again = mount(true, store);
+    expect([again.unanswered('swimmer'), again.unanswered('lamps-1')]).toEqual(['point', 'copy']);
+    await expect(again.choose('swimmer', 'point')).rejects.toThrow();
+    expect(orderOf(2), 'the same order, after a reload').toEqual(orderOf(0));
+  });
+  it('reads the single order that the release before this one kept', async () => {
+    const store = memoryStore();
+    store.setItem(
+      'maestrale.captain.story.sent.v1.12',
+      JSON.stringify({ commandId: 'a', epoch: 7, encounter: 'swimmer', choice: 'point' }),
+    );
+    expect(mount(true, store).unanswered('swimmer')).toBe('point');
+  });
+  it('asks ever more seldom while no answer comes', async () => {
+    const store = memoryStore();
+    const book = mount(true, store);
+    await at(reading(barcelona));
+    fetched.mockRejectedValue(new Error('offline'));
+    await expect(book.choose('swimmer', 'point')).rejects.toThrow();
+    passNews({ story: { version: 2, done: [row('swimmer', 'point')], finds: {} } });
+    await settle(book);
+    let now = noon;
+    const later = async () => {
+      await at(reading(barcelona, { utcMs: (now += 5000) }));
+      await new Promise((r) => setTimeout(r));
+    };
+    // Until the rules have loaded and the first try has gone out.
+    await vi.waitFor(async () => {
+      await later();
+      expect(fetched).toHaveBeenCalledTimes(2);
+    }, 5000);
+    for (const end = now + 600_000; now < end;) await later();
+    expect(fetched.mock.calls.length).toBeGreaterThanOrEqual(5);
+    expect(fetched.mock.calls.length, 'in ten minutes').toBeLessThanOrEqual(7);
+  });
+  it('frees the other choices once a read shows that the order never arrived, and not while it still can', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(noon);
+    const book = mount(true);
+    await at(reading(barcelona));
+    passNews({ story: { version: 1, done: [], finds: {} } });
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    await expect(book.choose('swimmer', 'point')).rejects.toThrow();
+    clock.mockReturnValue(noon + 14_000);
+    await book.renew();
+    expect(book.unanswered('swimmer'), 'it may still be on its way').toBe('point');
+    clock.mockReturnValue(noon + 60_000);
+    refetch.mockResolvedValueOnce(false);
+    await book.renew();
+    expect(book.unanswered('swimmer'), 'nothing was read').toBe('point');
+    await book.renew();
+    expect(book.unanswered('swimmer')).toBeUndefined();
+    clock.mockRestore();
+  });
   it('tells of the thanks of a town once they are news, not of old ones', async () => {
     const thanks = (atMs: number) => [['town-crisis', 'helped', 0, atMs, barcelona.town.id]] as StoryState['done'];
     for (const [atMs, news] of [

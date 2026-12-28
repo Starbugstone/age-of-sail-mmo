@@ -22,7 +22,9 @@ import { keepCalling, noteBusiness, readSoloCalling } from './soloCalling';
 import { offersAt } from './boards';
 import { legText, nextLeg, say, understood, wantedDeeds, workTitle } from './callingGuide';
 import {
+  callings,
   emptyRecord,
+  finished,
   legsOf,
   noTask,
   payFor,
@@ -562,6 +564,91 @@ describe('the page', () => {
       expect(reads()).toBe(2);
       await sail(page, 60_000, { epoch: 5 });
       expect(reads()).toBe(2);
+    });
+  });
+
+  describe('online, when the answer to a hand-over is lost', () => {
+    const offer = paperOf('rope-samples');
+    const legs = legsOf(offer).length;
+    const work = workById.get(offer.work)!;
+    const before: TaskState = { rev: 5, now: task(offer, { leg: legs, end: 0 }) };
+    const after = finished(emptyRecord, before.now!, 0, noon);
+    const key = 'maestrale.captain.calling.sent.v1.12';
+    const page = (task: TaskState, record = emptyRecord) => ({ calling: { record, task, board: [] } });
+    beforeEach(() => vi.useFakeTimers({ now: noon }));
+    afterEach(() => vi.useRealTimers());
+    const sail = async (at: ReturnType<typeof open>, ms: number) => {
+      for (let t = 0; t < ms; t += 1000) {
+        await vi.advanceTimersByTimeAsync(1000);
+        at.ship.value = reading();
+        await nextTick();
+      }
+    };
+    const orders = () => requests.filter((r) => r.body);
+    /** The order went out, and nothing came back before the page was closed. */
+    async function closed(store: SoloStore) {
+      answer = (body) => (body ? new TypeError('offline') : page(before));
+      const at = open(true, store, () => 5, 12);
+      await sail(at, 25_000);
+      expect(await at.order({ action: 'finish', offer: offer.key, end: 0 })).toBe(false);
+      scope.stop();
+      scope = effectScope();
+      return orders()[0]!.body;
+    }
+
+    it('asks again after a reload, ever more seldom, and tells the settled figures once', async () => {
+      const store = memoryStore();
+      const sent = await closed(store);
+      requests.length = 0;
+      answer = (body) => (body ? new TypeError('offline') : page({ rev: 6, now: null }, after));
+      const at = open(true, store, () => 0, 12);
+      await sail(at, 600_000);
+      expect(orders().length).toBeGreaterThanOrEqual(4);
+      expect(orders().length, 'not every few seconds').toBeLessThanOrEqual(6);
+      for (const { body } of orders()) expect(body).toEqual(sent);
+      expect(at.told).toEqual([]);
+      expect(store.getItem(key)).not.toBe('');
+
+      answer = (body) => (body ? { receipt: { total: 490, purseMinor: 1 } } : page({ rev: 6, now: null }, after));
+      await sail(at, 300_000);
+      await vi.waitFor(() => expect(at.told).toHaveLength(1));
+      const gains = at.told[0]!.reward!.gains.map((g) => g.what);
+      expect(gains.slice(0, 2)).toEqual(['+4.90 silver', expect.stringMatching(/^\+\d+ experience as /)]);
+      expect(gains).toContain('+5 renown');
+      expect(store.getItem(key)).toBe('');
+      const count = orders().length;
+      await sail(at, 300_000);
+      expect(orders()).toHaveLength(count);
+    });
+
+    it('tells all it brought although the record has moved on since', async () => {
+      const store = memoryStore();
+      await closed(store);
+      const later = { ...after, rev: 9, xp: { ...after.xp, explorer: 40 } };
+      answer = (body) => (body ? { receipt: { total: 490 } } : page({ rev: 9, now: null }, later));
+      const at = open(true, store, () => 0, 12);
+      await sail(at, 25_000);
+      await vi.waitFor(() => expect(at.told).toHaveLength(1));
+      const { friend, calling = work.calling } = work.ends[0]!;
+      const kinds = at.told[0]!.reward!.gains.map((g) => g.kind);
+      expect(kinds).toContain('skill');
+      expect(kinds.includes('friend')).toBe(!!friend);
+      expect(at.told[0]!.reward!.gains.filter((g) => g.kind === 'skill')).toHaveLength(1);
+      expect(at.told[0]!.reward!.gains[1]!.what).toContain(callings.find((c) => c.id === calling)!.id.slice(0, 5));
+    });
+
+    it('sends nothing from a note it cannot read', async () => {
+      const order = { action: 'finish', offer: offer.key, end: 0 };
+      for (const last of [undefined, null, {}, { task: before }, { record: { xp: 3 }, task: before }, { record: {} }]) {
+        const store = memoryStore();
+        store.setItem(key, JSON.stringify({ commandId: 'a', epoch: 4, order, last, renown: 0 }));
+        requests.length = 0;
+        answer = () => page({ rev: 6, now: null }, after);
+        const at = open(true, store, () => 0, 12);
+        await sail(at, 30_000);
+        expect(orders(), JSON.stringify(last)).toEqual([]);
+        expect(at.loaded.value).toBe(true);
+      }
     });
   });
 

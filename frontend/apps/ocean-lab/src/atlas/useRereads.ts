@@ -4,7 +4,7 @@ import type { Reading } from './sailing';
 
 const RETRY_MS = 20_000;
 /** An order whose answer was lost is over on the server by then, whatever became of it. */
-const SETTLED_MS = 5_000;
+export const SETTLED_MS = 5_000;
 
 /**
  * When a part of the page asks the server for what it shows without being told to: until it has it, and
