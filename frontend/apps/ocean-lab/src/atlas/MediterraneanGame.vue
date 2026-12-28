@@ -88,7 +88,7 @@ import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
 import type { Marked } from './story/seaMark';
-import { portMarks, type QuestPin } from './quest/questPins';
+import { onePerPort, portMarks, type QuestPin } from './quest/questPins';
 import { workTitle } from './calling/callingGuide';
 import { portOf, turning } from './calling/callingRules';
 import QuestTracker from './captainLog/QuestTracker.vue';
@@ -507,24 +507,22 @@ const pursuit = computed(() => {
 const questPins = computed<readonly QuestPin[]>(() => {
   const task = callings.task.value.now;
   const end = task && turning(task) && task.end !== null && towns.find((t) => t.id === portOf(task, task.end!));
-  if (!end) return stories.pins.value;
-  return [
+  if (!end) return onePerPort(stories.pins.value);
+  return onePerPort([
     ...stories.pins.value,
     { key: task.key, mark: 'return', title: workTitle(task), at: waterfront(end), port: end.id },
-  ];
+  ]);
 });
 const questPorts = computed(() => portMarks(questPins.value));
 /** What a story has put on the water. Its end waits until the page is closed, so that the captain sees it. */
 const taleHere = computed(() => {
-  const tale = stories.tale.value;
-  return tale?.choice && story.value ? { ...tale, choice: undefined } : tale;
+  const scene = stories.scene.value;
+  const reading = story.value?.kind === 'meet' && story.value.id === scene?.id;
+  return scene?.choice && reading ? { ...scene, choice: undefined } : scene;
 });
 /** The sign over it, or over the quay where somebody waits for a ship that has just tied up. */
 const questSignHere = computed<Marked | undefined>(() => {
-  if (!docked.value) {
-    const tale = stories.tale.value;
-    return tale?.choice || docking.value || combatHud.value ? undefined : tale;
-  }
+  if (!docked.value) return docking.value || combatHud.value ? undefined : stories.tale.value;
   const work = callings.giver.value;
   const waiting = work ? [...stories.givers.value, work] : stories.givers.value;
   const first = waiting.find(({ mark }) => mark === 'return') ?? waiting[0];
@@ -661,7 +659,7 @@ const slip = computed(
     helmSlip({
       crisis: crisisHere.value,
       docked: !!docked.value,
-      story: storyCall.value?.kind,
+      story: storyCall.value,
       work: !!quayAtHelm.value,
     }),
 );
@@ -1644,7 +1642,7 @@ onBeforeUnmount(() => {
             @open="slipOpens.crisis"
           />
           <WorkCall v-else-if="slip === 'work'" :callings="callings" @open="slipOpens.work" />
-          <StoryCall v-else-if="slip && storyCall" :call="storyCall" @open="openStory" />
+          <StoryCall v-else-if="slip && storyCall" :quay="!!docked" :call="storyCall" @open="openStory" />
           <button
             v-for="action in quickActions"
             :key="action.kind"

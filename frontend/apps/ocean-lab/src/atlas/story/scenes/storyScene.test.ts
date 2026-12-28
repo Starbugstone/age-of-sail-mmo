@@ -6,6 +6,7 @@ import { HULLS } from '@aos/sailing-model';
 import type { FrameContext, QualityPreset, ShipVisual, WaveSampler } from '@aos/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Tale } from '../tale';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { rescuePaint } from '../../../distressPassengers';
 import { crowdMesh } from './props';
@@ -97,6 +98,7 @@ it('takes the cask off the water once it is aboard, and does not replay it after
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 function hull() {
   const root = new TransformNode('hull', scene);
+  CreateBox('planking', {}, scene).parent = root;
   const spec = { ...HULLS['lateen-coaster'], buoyancyPoints: [] };
   return {
     root,
@@ -141,6 +143,25 @@ it('puts a painted boat where a hull did not arrive, and asks again', async () =
   expect(scene.getMeshByName('story boat')).toBeNull();
 });
 
+it('never leaves the water empty while a hull is slow to come', async () => {
+  const { show, play } = stage();
+  let send = () => undefined as void;
+  load.mockImplementation(() => new Promise((resolve) => (send = () => resolve(hull()))));
+  play(tale('pilgrims'), 1);
+  play(tale('pilgrims'), 3);
+  expect(show.inspect()!.hulls).toEqual(['coming']);
+  play(tale('pilgrims'), 4.5);
+  expect(show.inspect()!.hulls).toEqual(['stand-in']);
+  send();
+  await settle();
+  // She fades in behind the painted boat, which goes once she can be seen.
+  play(tale('pilgrims'), 5);
+  expect(show.inspect()!.hulls).toEqual(['stand-in']);
+  play(tale('pilgrims'), 8);
+  expect(show.inspect()!.hulls).toEqual(['drawn']);
+  expect(scene.getMeshByName('story boat')).toBeNull();
+});
+
 it('gives a hull that arrives late to nobody, and a new preset to one that is there', async () => {
   const { play, prefer } = stage();
   const ships: ShipVisual[] = [];
@@ -170,6 +191,5 @@ it('shows only the result to a captain who wants less motion', () => {
   calm(5);
   const before = shown();
   calm(6, 'supply');
-  calm(6.1, 'supply');
   expect(shown()).toBeLessThan(before);
 });

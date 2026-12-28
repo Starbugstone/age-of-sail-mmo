@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ports } from '../geography';
-import { portMarks } from '../quest/questPins';
+import { onePerPort, portMarks } from '../quest/questPins';
 import { stagings } from './scenes/stagings';
 import { encounters } from './storyData';
 import { emptyStory, type StoryState } from './storyRules';
-import { alongside, offshore, promises, taleAt } from './tale';
+import { alongside, offshore, promises, sceneAt, taleAt } from './tale';
 
 const [venice, genoa] = ['Venice', 'Genoa'].map((name) => ports.find((p) => p.town.name === name)!.town.id);
 const now = Date.UTC(2027, 5, 12, 12);
@@ -50,16 +50,6 @@ describe('what lies on the water', () => {
     expect(taleAt(tale, with_({ open: { ...wreck } }), now, here, deep)).toBe(tale);
     expect(taleAt(undefined, with_({ open: wreck }), wreck.until + 1, here, deep)).toBeUndefined();
   });
-  it('stays with its choice until the ship has left it behind', () => {
-    const tale = taleAt(undefined, with_({ open: wreck }), now, here, deep);
-    const done = with_({ done: [['wreck-shallows', 'salvage', 0, now, 'venice']] });
-    const after = taleAt(tale, done, now, here, deep);
-    expect(after).toMatchObject({ id: 'wreck-shallows', choice: 'salvage' });
-    expect(taleAt(after, done, now, here, deep)).toBe(after);
-    expect(taleAt(after, done, now, { x: -1500, z: 0 }, deep)).toBeUndefined();
-    // Lost or expired without a choice: it is gone.
-    expect(taleAt(tale, with_({}), now, here, deep)).toBeUndefined();
-  });
   it('is a promise off its place, under the sign of somebody who waits', () => {
     const state = with_({ threads: [thread('lamps-vigil', { place: 'planier' })] });
     const at = offshore('planier', deep)!;
@@ -74,15 +64,51 @@ describe('what lies on the water', () => {
     expect(taleAt(undefined, state, now, at, deep)?.id).toBe('lamps-vigil');
     const there = taleAt(undefined, state, now, { x: at.x + 860, z: at.z }, deep);
     expect(there?.id).toBe('wreck-shallows');
-    // Stripped with the promise in sight: she is seen to go down, then the promise is next.
-    const after = with_({ threads: [vigil], done: [['wreck-shallows', 'salvage', 0, now, 'venice']] });
-    const end = taleAt(there, after, now, { x: at.x + 820, z: at.z }, deep);
-    expect(end).toMatchObject({ id: 'wreck-shallows', choice: 'salvage' });
-    expect(taleAt(end, after, now, { x: at.x + 300, z: at.z }, deep)?.id).toBe('lamps-vigil');
   });
   it('is reached from beside it, on the side she comes from', () => {
     expect(alongside({ at: { x: 800, z: 0 } }, here)).toEqual({ x: 705, z: 0 });
     expect(alongside({ at: { x: 50, z: 0 } }, here)).toBe(here);
+  });
+});
+
+describe('the scene that is drawn', () => {
+  const tale = taleAt(undefined, with_({ open: wreck }), now, here, deep)!;
+  const salvaged = ['wreck-shallows', 'salvage', 0, now, 'venice'] as const;
+  const done = with_({ done: [salvaged] });
+  const stripped = { ...tale, choice: 'salvage' };
+  const beside = { x: 705, z: 0 };
+
+  it('is the open story, once the ship is near enough to see it', () => {
+    const { open } = with_({ open: wreck });
+    expect(sceneAt(undefined, tale, with_({ open }), now, here)).toBe(tale);
+    expect(sceneAt(undefined, tale, with_({ open }), now, { x: 5000, z: 0 })).toBeUndefined();
+    // It does not come and go with a ship that lies on the edge.
+    expect(sceneAt(tale, tale, with_({ open }), now, { x: 5000, z: 0 })).toBe(tale);
+  });
+  it('stays with its choice until the ship has left it behind', () => {
+    const after = sceneAt(tale, undefined, done, now, beside);
+    expect(after).toEqual(stripped);
+    expect(sceneAt(after, undefined, done, now + 1e6, beside)).toBe(after);
+    expect(sceneAt(after, undefined, done, now, { x: -1500, z: 0 })).toBeUndefined();
+    // Lost or expired without a choice: it is gone.
+    expect(sceneAt(tale, undefined, with_({}), now, beside)).toBeUndefined();
+  });
+  it('never keeps the next story off the water', () => {
+    const at = (x: number, z = 0) => {
+      const state = with_({ open: { ...wreck, id: 'drifting-boat', x, z }, done: [salvaged] });
+      // The sign, the card and the charts lead there at once.
+      const next = taleAt(stripped, state, now, beside, deep)!;
+      expect(next).toMatchObject({ id: 'drifting-boat' });
+      expect(next.choice).toBeUndefined();
+      return (pos = beside, later = 0) => sceneAt(stripped, next, state, now + later, pos)?.id;
+    };
+    // Hove to beside the wreck, she sees her go down before the next one is drawn.
+    const ahead = at(1555);
+    expect(ahead()).toBe('wreck-shallows');
+    expect(ahead(beside, 200_000)).toBe('drifting-boat');
+    expect(ahead({ x: 1250, z: 0 })).toBe('drifting-boat');
+    // On the same spot there is nothing to wait for.
+    expect(at(800)()).toBe('drifting-boat');
   });
 });
 
@@ -104,5 +130,13 @@ describe('the marks on the charts', () => {
       ['lamps-vigil', 'return', undefined],
     ]);
     expect([...portMarks([{ ...pins[0]!, mark: 'offer' }, ...pins])]).toEqual([[venice, 'return']]);
+  });
+  it('stand once over each town, with everybody who waits there in its words', () => {
+    const pin = (key: string, mark: 'offer' | 'return', port?: string) =>
+      ({ key, mark, title: key, at: here, port }) as const;
+    expect(onePerPort([pin('a', 'offer', venice), pin('b', 'return', venice), pin('c', 'return')])).toMatchObject([
+      { key: 'a', mark: 'return', title: 'a · b', port: venice },
+      { key: 'c', title: 'c' },
+    ]);
   });
 });

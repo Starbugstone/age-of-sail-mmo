@@ -426,6 +426,7 @@ onBeforeUnmount(() => {
         :key="m.giver.key"
         type="button"
         hidden
+        tabindex="-1"
         data-testid="quay-giver"
         :data-key="m.giver.key"
         :aria-label="questWord[m.giver.mark] + ' · ' + m.label + ' · ' + m.giver.title"
@@ -866,6 +867,10 @@ nav {
   .errands {
     min-width: 102px;
     max-width: 18vw;
+  }
+  /* A slice of the next one shows that there is more to scroll to. */
+  .quay .errands button:not(:only-child) {
+    width: 86%;
   }
 }
 

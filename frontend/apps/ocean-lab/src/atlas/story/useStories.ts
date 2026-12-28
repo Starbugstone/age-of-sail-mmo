@@ -31,6 +31,8 @@ export interface Call {
   readonly rangeM?: number;
   readonly tone?: Regard['tone'];
   readonly mark?: QuestMark;
+  /** A promise whose place is still far off. It can wait for what is near. */
+  readonly far?: boolean;
 }
 /** What a choice came to, as the outcome page shows it. */
 export interface Told {
@@ -80,7 +82,15 @@ export function useStories(o: {
   let berthed: string | null = null;
   const clock = shallowRef<Situation>();
   /** What a story has put on the water near her. */
-  const tale = shallowRef<Tale>();
+  const tale = computed<Tale | undefined>((held) => {
+    const at = clock.value;
+    return at && known.value && engine.value?.taleAt(held, known.value.state, at.now, at, o.water);
+  });
+  /** The scene to draw there: that story, or the end of the one just decided. */
+  const scene = computed<Tale | undefined>((last) => {
+    const at = clock.value;
+    return at && known.value && engine.value?.sceneAt(last, tale.value, known.value.state, at.now, at);
+  });
 
   const berth = () => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null);
   function situation(ship: Reading): Situation {
@@ -154,7 +164,6 @@ export function useStories(o: {
     const at = situation(ship);
     clock.value = at;
     if (!engine.value || !known.value) return;
-    tale.value = engine.value.taleAt(tale.value, known.value.state, at.now, at, o.water);
     if (o.busy()) return;
     if (o.online) ask(at, ship.range);
     else if (!o.docked.value || at.docked) draw(at);
@@ -182,7 +191,7 @@ export function useStories(o: {
     if (!at || !rules || !known.value) return [];
     const kept = rules.promises(known.value.state, at.now, o.water);
     const near = tale.value;
-    return near && !near.choice && !kept.some(({ key }) => key === near.id)
+    return near && !kept.some(({ key }) => key === near.id)
       ? [...kept, { key: near.id, mark: near.mark, title: near.title, at: near.at }]
       : kept;
   });
@@ -193,7 +202,7 @@ export function useStories(o: {
     if (!rules || !at || !ship || !known.value || at.docked !== berth()) return null;
     const { state } = known.value;
     // What lies on the water is opened from beside it. Until then the card leads there.
-    const seen = at.docked || tale.value?.choice ? undefined : tale.value;
+    const seen = at.docked ? undefined : tale.value;
     const near = seen ? Math.hypot(seen.at.x - at.x, seen.at.z - at.z) : Infinity;
     const waits = rules
       .waiting(state, at)
@@ -201,16 +210,18 @@ export function useStories(o: {
     // A name from another release, or from a damaged save, hides none of the others.
     const first = waits.map((id) => rules.encounterById.get(id)).find((known) => known);
     if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who, mark: markOf(first.id) };
-    if (seen)
-      return {
-        kind: 'sail',
-        id: seen.id,
-        title: seen.title,
-        line: '',
-        at: rules.alongside(seen, at),
-        rangeM: near,
-        mark: seen.mark,
-      };
+    const far = seen?.mark === 'return' && near > rules.storyRules.placeM;
+    const lead: Call | undefined = seen && {
+      kind: 'sail',
+      id: seen.id,
+      title: seen.title,
+      line: '',
+      at: rules.alongside(seen, at),
+      rangeM: near,
+      mark: seen.mark,
+      far,
+    };
+    if (lead && !far) return lead;
     const sight = o.docked.value && !at.docked ? null : rules.sightHere(state, at);
     if (sight) {
       const still = !!at.docked || ship.anchored || ship.speed <= rules.storyRules.findKn;
@@ -221,6 +232,7 @@ export function useStories(o: {
         line: still ? '' : 'Heave to for a proper look',
       };
     }
+    if (lead) return lead;
     const greeting = at.docked && rules.regard(state, at.docked);
     return greeting ? { kind: 'greeting', id: at.docked, title: '', line: greeting.words, tone: greeting.tone } : null;
   });
@@ -314,7 +326,8 @@ export function useStories(o: {
     now: () => clock.value?.now ?? Date.now(),
     call,
     givers,
-    tale: computed(() => tale.value),
+    tale,
+    scene,
     pins,
     choose,
     /** The choice that was sent here and has no answer yet: it can be asked for again. */

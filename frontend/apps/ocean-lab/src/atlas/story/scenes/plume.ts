@@ -47,7 +47,7 @@ export function createPlume(scene: Scene, o: { heightM: number; widthM: number; 
         float turn=6.28*a+(c-.5)*2.4*age;
         uv=position.xy;
         vec2 q=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*uv*r;
-        vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
+        vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p)+vec3(1e-4,0.,0.));
         p+=right*q.x+vec3(0.,q.y,0.);
         alpha=strength*smoothstep(0.,.05,age)*pow(1.-age,1.35);
         young=1.-age; seed=id;

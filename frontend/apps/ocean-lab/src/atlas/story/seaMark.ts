@@ -26,6 +26,8 @@ export class SeaMark {
   private readonly range = document.createElement('small');
   private readonly viewport = new Viewport(0, 0, 1, 1);
   private readonly point = new Vector3();
+  /** Half the width of the words, to keep them inside the picture. */
+  private halfPx = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -43,6 +45,7 @@ export class SeaMark {
   resize() {
     this.viewport.width = this.canvas.clientWidth;
     this.viewport.height = this.canvas.clientHeight;
+    this.halfPx = 0;
   }
 
   project(mark: Marked | undefined, pos: Vec2, origin: Vec2, heightM = 7) {
@@ -60,10 +63,16 @@ export class SeaMark {
     if (!(z >= 0 && z <= 1 && x > 12 && x < this.viewport.width - 12 && y < this.viewport.height)) return this.hide();
     const range = away > 60 ? portRange(away) : '';
     if (this.sign.textContent !== questSign[mark.mark]) this.sign.textContent = questSign[mark.mark];
-    if (this.name.textContent !== mark.title) this.name.textContent = mark.title;
+    if (this.name.textContent !== mark.title) {
+      this.name.textContent = mark.title;
+      this.halfPx = 0;
+    }
     if (this.range.textContent !== range) this.range.textContent = range;
     this.label.hidden = false;
-    this.label.style.transform = `translate3d(${x.toFixed(1)}px, ${Math.max(TOP_PX, y).toFixed(1)}px, 0) translate(-50%, -100%)`;
+    // Measured only when the words or the picture change: it makes the browser lay out the page.
+    this.halfPx ||= this.label.offsetWidth / 2 + 6;
+    const inside = Math.max(this.halfPx, Math.min(this.viewport.width - this.halfPx, x));
+    this.label.style.transform = `translate3d(${inside.toFixed(1)}px, ${Math.max(TOP_PX, y).toFixed(1)}px, 0) translate(-50%, -100%)`;
   }
   hide() {
     if (!this.label.hidden) this.label.hidden = true;

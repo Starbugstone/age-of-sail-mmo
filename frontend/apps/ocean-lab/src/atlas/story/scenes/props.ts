@@ -167,11 +167,14 @@ function sandbar(b: Paint) {
       0.34 * wobble(a + r * 2.4, 2) * r * (1 - r) * 4 -
       3.4 * ramp(0.6, 1, r) -
       0.25 * ramp(0.3, 0, r),
-    (y, r, a) => [
-      y > 0.02 ? sand : wetSand,
-      y > 0.02 ? 0.72 + 0.5 * Math.min(y, 0.42) + 0.03 * wobble(a * 3, r * 9) : 0.9 + 0.5 * Math.max(y, -0.6),
-    ],
-    [20, 56],
+    // Ripples across the bar, and a dark edge as far as the last wave ran up.
+    (y, r, a) => {
+      const ripple = 0.07 * Math.sin(r * 44 * Math.cos(a) + 2.2 * wobble(a, 3));
+      return y > 0.13
+        ? [sand, 0.68 + 0.6 * Math.min(y, 0.42) + ripple + 0.04 * wobble(a * 3, r * 9)]
+        : [wetSand, 0.62 + 0.9 * Math.max(y, -0.5) + 0.6 * ripple];
+    },
+    [34, 80],
   );
   const roll = dice(5);
   // Her cargo has washed out over the dry side.

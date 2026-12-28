@@ -53,11 +53,7 @@ export const promises = (state: StoryState, now: number, water: Water): readonly
 /** How much nearer another scene has to be before it takes the place of the one on the water. */
 const NEARER = 0.8;
 
-/**
- * The one story to see from here: the nearest, and a promise before something new. The one just decided stays on
- * the water with its choice until the ship is away or comes nearer to another: a wreck does not vanish when the
- * page closes, and a chance meeting far off does not hide the people she came for.
- */
+/** The one open story to lead to from here: the nearest. At the same distance a promise goes before something new. */
 export function taleAt(
   held: Tale | undefined,
   state: StoryState,
@@ -68,19 +64,41 @@ export function taleAt(
   const tales: Tale[] = [];
   const tell = (id: string, title: string, at: Vec2, mark: QuestMark, reachM: number) => {
     if (off(at, pos) > reachM) return;
-    const same = held?.id === id && !held.choice && off(held.at, at) < 1;
-    tales.push(same ? held : { id, title, at, mark });
+    tales.push(held?.id === id && off(held.at, at) < 1 ? held : { id, title, at, mark });
   };
   for (const { key, title, at, port } of promises(state, now, water))
     if (!port) tell(key, title, at, 'return', PLACE_M);
   const { open } = state;
   const drawn = open?.at === 'sea' && now <= open.until && encounterById.get(open.id);
   if (drawn) tell(open.id, drawn.title, { x: open.x, z: open.z }, 'offer', storyRules.sea.lostM);
-  const choice = held && (held.choice ?? state.done.find(([id]) => id === held.id)?.[1]);
-  if (choice && off(held.at, pos) <= LEFT_M && !tales.some(({ id }) => id === held.id))
-    tales.push(held.choice ? held : { ...held, choice });
-  const away = (tale: Tale) => off(tale.at, pos) * (tale.id === held?.id ? NEARER : 1);
+  const away = (tale: Tale) => off(tale.at, pos) * (tale === held ? NEARER : 1);
   return tales.reduce<Tale | undefined>((best, tale) => (best && away(best) <= away(tale) ? best : tale), undefined);
+}
+
+/** No scene is built farther off than this, and one that stands is kept a little longer. */
+const SCENE_M = 4000;
+/** The longest end takes less than this. After it the next scene may take the place of the one decided. */
+const END_MS = 180_000;
+
+/**
+ * The one scene to draw: the open story, or the one just decided. A wreck does not vanish when the page closes, so
+ * she stays with her choice until the ship is away. When another story waits, she stays only for her end, and only
+ * while the ship is nearer to her and not yet beside the other. The sign, the card and the charts always follow
+ * the open story.
+ */
+export function sceneAt(
+  last: Tale | undefined,
+  tale: Tale | undefined,
+  state: StoryState,
+  now: number,
+  pos: Vec2,
+): Tale | undefined {
+  const next = tale && off(tale.at, pos) <= SCENE_M * (tale === last ? 1.1 : 1) ? tale : undefined;
+  const done = last && last.id !== tale?.id && state.done.find(([id]) => id === last.id);
+  if (!done || off(last.at, pos) > LEFT_M) return next;
+  const wait = next ? off(next.at, pos) : Infinity;
+  if (wait <= storyRules.sea.hailM || (next && (now - done[3] > END_MS || wait < off(last.at, pos)))) return next;
+  return last.choice ? last : { ...last, choice: done[1] };
 }
 
 /** Where to heave to: beside what waits there, on this side of it. */

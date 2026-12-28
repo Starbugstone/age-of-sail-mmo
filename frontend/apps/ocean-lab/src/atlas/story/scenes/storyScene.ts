@@ -88,6 +88,11 @@ const lean = new Quaternion(),
 const OVER_SEC = 3600;
 /** A hull that did not arrive is asked for again after each of these. */
 const AGAIN_SEC = [4, 15, 60];
+/** A hull that takes longer than this is stood in for until it comes. */
+const SLOW_SEC = 3;
+
+/** The clock of what flickers and drifts by itself. It stands for a captain who wants less motion. */
+const flicker = ({ ctx }: Beat) => (ctx.reducedMotion ? 0 : ctx.timeSec);
 
 /** How far a sinking thing has gone, 0 to 1. */
 const going = (b: Beat, sec: number) =>
@@ -120,7 +125,7 @@ function floatActor(part: FloatPart, host: Host, paint: StandardMaterial): Actor
       const swing = b.ctx.reducedMotion || part.shape !== 'skerry' ? 0 : 0.24 * Math.sin(b.ctx.timeSec * 1.9);
       if (part.shape === 'new-island') lamp?.mesh.position.set(0, 12, 0);
       else lamp?.mesh.position.set(skerryLamp[0] + swing, skerryLamp[1] + 0.12 * swing * swing, skerryLamp[2]);
-      lamp?.update((0.35 + 0.65 * b.night) * b.opacity, b.ctx.timeSec);
+      lamp?.update((0.35 + 0.65 * b.night) * b.opacity, flicker(b));
     },
     hide: () => mesh.setEnabled(false),
     dispose() {
@@ -147,12 +152,12 @@ function vigil(part: FloatPart, { scene, sampler }: Host, paint: StandardMateria
   });
   return {
     update(b) {
-      const lit = b.exit === 'light' ? (b.ctx.reducedMotion ? CANDLES : b.after * 3.2) : 0;
+      const lit = b.exit === 'light' ? (b.ctx.reducedMotion ? CANDLES + 8 : b.after * 3.2) : 0;
       for (const [i, { mesh, flames, out }] of groups.entries()) {
         mesh.setEnabled(b.opacity > 0.01);
         mesh.visibility = b.opacity;
         settle(mesh, sampler, { ...b, x: b.x + out.x, z: b.z + out.z }, 0, 1);
-        flames.update(Math.min(CANDLES, Math.max(0, (lit - i) / 8)), b.ctx.timeSec);
+        flames.update(Math.min(CANDLES, Math.max(0, (lit - i) / 8)), flicker(b));
       }
     },
     hide: () => groups.forEach(({ mesh }) => mesh.setEnabled(false)),
@@ -174,7 +179,7 @@ function boatActor(part: BoatPart, { scene, sampler }: Host, paint: StandardMate
       mesh.visibility = b.opacity;
       jury?.setEnabled(b.exit === 'leave');
       settle(mesh, sampler, b, -0.05, 0.85);
-      lamp.update(b.night, b.ctx.timeSec);
+      lamp.update(b.night, flicker(b));
     },
     hide: () => mesh.setEnabled(false),
     dispose() {
@@ -189,13 +194,13 @@ function plumeActor(part: PlumePart, { scene }: Host): Actor {
   const plume = createPlume(scene, part);
   return {
     update(b) {
-      const { wind, whiteLight, camera, timeSec } = b.ctx;
+      const { wind, whiteLight, camera } = b.ctx;
       const push = -Math.min(0.75, (wind?.speedMs ?? 4) / 15);
       const from = wind?.fromRad ?? 0;
       plume.update(
         b,
         part.y,
-        timeSec,
+        flicker(b),
         { x: push * Math.sin(from), z: push * Math.cos(from) },
         camera.globalPosition,
         whiteLight ?? Vector3.OneReadOnly,
@@ -243,6 +248,7 @@ function shipActor(part: ShipPart, id: string, host: Host, paint: StandardMateri
     waiting = false,
     askAt = NaN,
     seen: Hull = 'coming',
+    since = NaN,
     born = NaN,
     shownAt = -1;
   const load = () =>
@@ -306,22 +312,30 @@ function shipActor(part: ShipPart, id: string, host: Host, paint: StandardMateri
         askAt = NaN;
         void load();
       }
+      if (Number.isNaN(since)) since = ctx.timeSec;
       if (!ship || !buoyancy) {
-        if (failed) {
+        if (failed || ctx.timeSec - since > SLOW_SEC) {
           stand ??= standIn(part, host, paint);
           stand.update(b, b.opacity, gone);
           seen = stand.mesh.isEnabled() ? 'stand-in' : 'gone';
         }
         return;
       }
-      stand?.mesh.dispose();
-      stand = undefined;
       suit(ship);
       if (Number.isNaN(born)) born = ctx.timeSec;
-      const opacity = Math.round(20 * b.opacity * ramp(0, FADE_SEC, ctx.timeSec - born)) / 20;
+      const come = ctx.reducedMotion ? 1 : ramp(0, FADE_SEC, ctx.timeSec - born);
+      const opacity = Math.round(20 * b.opacity * come) / 20;
       const shown = opacity > 0 && gone < 1;
       place.afloat = shown;
       seen = shown ? 'drawn' : gone < 1 && !b.exit ? 'coming' : 'gone';
+      // The painted boat goes once the hull can be seen, so that the water is never empty between the two.
+      if (stand && come < 0.5) {
+        stand.update(b, b.opacity, gone);
+        if (stand.mesh.isEnabled()) seen = 'stand-in';
+      } else {
+        stand?.mesh.dispose();
+        stand = undefined;
+      }
       ship.root.setEnabled(shown);
       if (!shown) return;
       if (opacity !== shownAt) {
@@ -374,7 +388,10 @@ function shipActor(part: ShipPart, id: string, host: Host, paint: StandardMateri
       ship?.root.setEnabled(false);
       stand?.mesh.setEnabled(false);
     },
-    hull: () => seen,
+    hull: () =>
+      seen === 'drawn' && !ship?.root.getChildMeshes(false).some((m) => m.getTotalVertices() > 0 && m.isEnabled())
+        ? 'coming'
+        : seen,
     dispose() {
       disposed = true;
       unregister?.();
@@ -471,8 +488,9 @@ export function createStoryScene(host: Host) {
           heading,
           opacity:
             shown *
-            (exit === 'taken' ? 1 - ramp(0, ctx.reducedMotion ? 0.01 : 2.4, after) : 1) *
-            (run ? (ctx.reducedMotion ? 0 : 1 - ramp(900, 1200, run)) : 1),
+            (exit === 'taken' ? 1 - ramp(0, 2.4, after) : 1) *
+            (1 - ramp(900, 1200, run)) *
+            (ctx.reducedMotion && (exit === 'taken' || exit === 'leave') ? 0 : 1),
           after,
           exit,
           night,
