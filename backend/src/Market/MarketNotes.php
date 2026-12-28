@@ -206,7 +206,7 @@ final class MarketNotes
             WHERE c.user_id = ? GROUP BY r.captain_id, port, good
             HAVING sold IS NOT NULL AND (bought IS NULL OR sold < bought)) carried", [$user]);
         if ($sold < $needed) {
-            throw new MarketRefusal('note_trade_first', \sprintf('Bring cargo to %d different ports and sell it at a profit before you pay for notes (%d so far). Gifts are open to everyone.', $needed, $sold));
+            throw new MarketRefusal('note_trade_first', \sprintf('To pay for notes, first sell at a profit in %d different ports (%d so far). Goods a captain has already bought in a port do not count there. Gifts are open to everyone.', $needed, $sold));
         }
     }
 

@@ -147,8 +147,9 @@ onMounted(() => {
       <h3>Market notes</h3>
       <p>
         Meet at the same quay or within hail range. Only newer entries pass. Merchant and Pirate fleets cannot exchange
-        notes with each other. To pay for notes, a fleet must first have brought cargo to
-        {{ noteBuyerSalePorts }} different ports and sold it there at a profit. Gifts are open to everyone.
+        notes with each other. To pay for notes, a fleet must first have sold at a profit in
+        {{ noteBuyerSalePorts }} different ports. Goods a captain has already bought in a port do not count there. Gifts
+        are open to everyone.
       </p>
       <button :disabled="busy" @click="refresh(pending)">{{ pending ? 'Retry command' : 'Refresh offers' }}</button>
       <p role="status">{{ notice }}</p>
