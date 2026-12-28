@@ -55,6 +55,7 @@ const canvas = ref<HTMLCanvasElement | null>(null);
 const labels = ref<HTMLDivElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
 const failed = ref(false);
+const skyWarning = ref(false);
 const message = ref('');
 const streets = props.harbour?.plan.streets;
 const neighbourhood = props.harbour?.plan;
@@ -268,6 +269,10 @@ onMounted(async () => {
       buildings,
       props.harbour,
       pause,
+      (error) => {
+        console.warn('Sky unavailable', error);
+        skyWarning.value = true;
+      },
     ));
     // Fetch the captain while the first set of townspeople is being built.
     const arrived = createCaptain(scene)
@@ -407,6 +412,10 @@ onBeforeUnmount(() => {
       </header>
       <footer>
         <slot name="goal" />
+        <p v-if="skyWarning" role="status">
+          The night sky could not load. You can keep visiting; reload to retry.
+          <button type="button" @click="skyWarning = false">Dismiss</button>
+        </p>
         <p v-if="failed" role="alert">
           Couldn’t load the harbour. <button type="button" @click="emit('returnAboard')">Return aboard</button>
         </p>

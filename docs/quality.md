@@ -45,6 +45,31 @@ Run **`make check` once before pushing** (or `npm run check`). It does not build
 
 `make e2e` still defaults to smoke. Direct Playwright selection with `AOS_E2E_SUITES=journeys` still includes every journey. Use `make journeys-full` locally for the machine-wide lock. CI selects its checks independently of the quick tags.
 
+### Water guard benchmark on hardware
+
+[`performanceWaterGuards.js`](../frontend/packages/ocean/tests/performanceWaterGuards.js) checks the three water sampling guards in the current renderer. It reverses only those guards for its baseline; both variants keep the current sky, geometry, effects and lighting. It requires the development lab, Windows Chrome or Edge, and an actual Intel Direct3D 11 renderer. It rejects software rendering and disjoint GPU timers. Run it alone after CPU checks and other browser runs finish.
+
+From `frontend/` in Windows PowerShell, with the lab already running:
+
+```powershell
+$env:PROBE_BROWSER = 'chrome' # or msedge
+$env:LAB_URL = 'http://127.0.0.1:5174'
+$env:PROBE_OUTPUT = 'lab-captures/water-guards.json'
+node packages/ocean/tests/performanceWaterGuards.js
+```
+
+From WSL using the Windows Node installation, the equivalent is:
+
+```sh
+'/mnt/c/Program Files/nodejs/node.exe' -e 'process.env.PROBE_BROWSER="chrome";process.env.LAB_URL="http://127.0.0.1:5174";process.env.PROBE_OUTPUT=process.argv[2];import(require("node:url").pathToFileURL(process.argv[1]).href)' \
+  "$(wslpath -w frontend/packages/ocean/tests/performanceWaterGuards.js)" \
+  "$(wslpath -w frontend/lab-captures/water-guards.json)"
+```
+
+The WSL command runs from the repository root. `PROBE_SHOT=night`, `day`, `storm` or `horizon` selects one view; omit it for all four. Set it in PowerShell, or inside the Windows Node `-e` argument when launching from WSL, because WSL environment variables are not automatically passed to Windows Node.
+
+The probe holds a 1920 × 1080 High scene, freezes both voyage and wall-clock animation, and verifies unchanged-variant pixels before comparing the two shaders. It allows at most one 8-bit channel level of difference. Each variant warms for 80 frames, then receives three alternating windows of 40 complete-scene GPU samples, including reflections, shadows and the baked sky's jobs after the frame. The warm-up and measurement windows cover whole eight-frame High sky-mirror cycles. Output includes browser version, shader hashes, raw samples, draw counts and pixel results. These are static GPU elapsed times, not game frame rates or CPU timings. Keep raw output in the ignored capture directory; commit only text measurements with their limitations.
+
 ### Browser checks in CI
 
 The `e2e` job builds the demo once and serves it with Vite preview. The [smoke test](../frontend/e2e/ocean-lab.spec.ts) checks Venice, sail controls, movement and the chart. The [shipyard test](../frontend/e2e/journeys-shipyard.spec.ts) docks, buys fittings at desktop and phone widths, boards again and checks the purse and fittings after reload. The desktop half of the [commission journey](../frontend/e2e/journeys-commissions.spec.ts), tagged `@ci`, takes a paper in Venice to its silver, with a reload on a line that loses a file. The first failure stops the run and CI uploads the Playwright report and traces. Chromium uses SwiftShader for correctness checks.

@@ -4,6 +4,7 @@ import sky from '@shared/data/ocean/sky.json';
 export const skyUniforms = [
   'sunDir',
   'moonDir',
+  'moonFraction',
   'day',
   'dusk',
   'overcast',
@@ -19,7 +20,7 @@ const glslFloat = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v)
 export const horizonGLSL = `
 #define AOS_SKY_AIR
 uniform vec3 sunDir, moonDir, rainHaze, airLow, airSun, airMid, airHigh;
-uniform float day,dusk,overcast;
+uniform float day,dusk,overcast,moonFraction;
 uniform vec2 cloudShift;
 vec3 horizon(vec3 d){
   float s=.5+.5*dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz));
@@ -60,13 +61,20 @@ export const skyViewUniforms = [
   'galaxyPole',
   'galaxyHeart',
   'moonFace',
+  'moonRadius',
+  'moonLight',
+  'celestialEnabled',
+  'meteorHead',
+  'meteorTail',
+  'meteorBrightness',
 ];
 export const skyViewSamplers = ['skyFrom', 'skyTo', 'plates'];
 
 export const skyGLSL = `${horizonGLSL}
 uniform sampler2D skyFrom,skyTo,plates;
 uniform vec4 skyShift,flash;
-uniform float skyBlend;
+uniform float skyBlend,moonRadius,celestialEnabled,meteorBrightness;
+uniform vec3 moonLight,meteorHead,meteorTail;
 uniform vec3 cloudLit,cloudShade,airGlow,galaxyPole,galaxyHeart;
 // Mist on the water, strength of the moonlight, time in seconds.
 uniform vec3 skyMood;
@@ -120,19 +128,32 @@ vec3 skyColor(vec3 d,vec3 airHorizon){
   float size=max(fwidth(solar),.0000045);
   float disc=smoothstep(.99982-size,.99982+size,solar)*smoothstep(-.03,.0,sunDir.y);
   air=mix(air,vec3(2.1,1.95,1.65)*mix(vec3(1.),vec3(1.,.80,.46),dusk),disc);
-  if(night>.02 && lunar>.9994){
-    vec3 east=normalize(cross(vec3(0.,1.,0.),moonDir));
-    vec2 face=vec2(dot(d,east),dot(d,cross(moonDir,east)))/.0232;
+  if((night>.02 || celestialEnabled>.5) && lunar>cos(moonRadius*1.2)){
+    vec3 axis=abs(moonDir.y)>.99?vec3(0.,0.,1.):vec3(0.,1.,0.);
+    vec3 east=normalize(cross(axis,moonDir)),up=cross(moonDir,east);
+    vec2 face=vec2(dot(d,east),dot(d,up))/sin(moonRadius);
     float r=dot(face,face),edge=max(fwidth(r),.002);
-    float moon=(1.-smoothstep(1.-edge,1.+edge,r))*moonUp;
+    float moon=(1.-smoothstep(1.-edge,1.+edge,r))*mix(moonUp,smoothstep(-.03,.10,moonDir.y),celestialEnabled);
     if(moon>0.){
       vec3 n=vec3(face,sqrt(max(0.,1.-r)));
       float maria=texture2D(plates,face*.055+vec2(.31,.62)).g,pits=texture2D(plates,face*.21+.13).r;
       float lit=smoothstep(-.10,.32,dot(n,vec3(moonFace.x,0.,moonFace.y)));
+      if(celestialEnabled>.5){
+        vec3 normal=face.x*east+face.y*up-n.z*moonDir;
+        lit=smoothstep(-.025,.075,dot(normal,moonLight));
+      }
       vec3 rock=vec3(1.04,1.0,.90)*(.94-.34*smoothstep(.36,.74,maria)+.13*(pits-.5))*(.80+.20*n.z);
       // The dark side shows the glow of the air in front of it, never a hole.
-      air=mix(air,air*(1.-lit)+rock*mix(.03,1.12,lit),moon*night);
+      air=mix(air,air*(1.-lit)+rock*mix(.03,1.12,lit),moon*mix(night,.12+.88*night,celestialEnabled));
     }
+  }
+  if(meteorBrightness>0. && night>.02){
+    vec3 path=meteorHead-meteorTail;
+    float t=clamp(dot(d-meteorTail,path)/max(.00000001,dot(path,path)),0.,1.);
+    float distance=length(d-normalize(meteorTail+path*t));
+    float width=max(.00016,fwidth(distance));
+    float streak=exp(-distance*distance/(width*width))*(.12+.88*t);
+    air+=vec3(.78,.89,1.)*streak*meteorBrightness*night*night*(1.-.75*moonFraction*smoothstep(0.,.12,moonDir.y));
   }
   #endif
 

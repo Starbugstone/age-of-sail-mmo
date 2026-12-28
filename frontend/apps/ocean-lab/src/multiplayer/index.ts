@@ -46,7 +46,15 @@ import {
 import { connectionBadge, reconcilesOwner } from './connection';
 import { helmRelay } from './helmRelay';
 import type { HelmOrder, HelmReading } from './intent';
-import { correctedState, correctionGapM, ownerPose, reachedStop, voyageHelm, type OwnerPoseLike } from './owner';
+import {
+  correctedState,
+  correctionGapM,
+  observerPosition,
+  ownerPose,
+  reachedStop,
+  voyageHelm,
+  type OwnerPoseLike,
+} from './owner';
 import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
 import { ConnectionBadgeView } from './badge';
@@ -144,6 +152,7 @@ export interface MultiplayerInspection {
 }
 
 export interface MultiplayerSession {
+  observerPosition(utcMs: number, local: Vec2): Vec2;
   voyageHelm(): HelmInput | null;
   serverNowMs(): number | null;
   reachedStop(mark: Vec2): OwnerPoseLike | null;
@@ -356,6 +365,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     reachedStop: (mark) =>
       !client.voyageActive && client.clock.isSynced ? reachedStop(client.ownPlan, mark, client.serverNow()) : null,
     serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
+    observerPosition: (utcMs, local) => observerPosition(client.clock.isSynced ? client.ownPlan : null, utcMs, local),
     update(ctx, wind, lightsOn, nameplates) {
       relay.steer();
       reconcile(ctx.dtSec);

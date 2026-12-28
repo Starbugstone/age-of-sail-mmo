@@ -6,6 +6,12 @@
 import type { HelmInput, ShipMotionState, Vec2 } from '@aos/contracts';
 import { evaluatePlan, type MovementPlan } from '@aos/net-sync';
 
+export function observerPosition(plan: MovementPlan | null, utcMs: number, local: Vec2): Vec2 {
+  if (!plan) return local;
+  const pose = evaluatePlan(plan, utcMs);
+  return { x: pose.x, z: pose.z };
+}
+
 /** Drive the owner's rig from the published voyage, including a bend between polls. */
 export function voyageHelm(plan: MovementPlan, now: number): HelmInput {
   let rowing = plan.intent?.rowing ?? false;

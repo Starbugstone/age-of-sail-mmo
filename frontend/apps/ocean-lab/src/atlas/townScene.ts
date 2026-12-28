@@ -1,4 +1,4 @@
-import { sunlight } from './sun';
+import { coordinates, sunlight } from './sun';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import type { Scene } from '@babylonjs/core/scene';
@@ -82,7 +82,7 @@ export function preview(
   loaded: (ok: boolean) => void,
   utcNow: () => number = Date.now,
 ) {
-  const engine = new Engine(canvas, true, { stencil: true }, false);
+  const engine = new Engine(canvas, true, { stencil: true, powerPreference: 'high-performance' }, false);
   const scene = openVisit(engine);
   const camera = new FreeCamera('Visitor', Vector3.Zero(), scene);
   camera.minZ = 0.08;
@@ -144,6 +144,13 @@ export function preview(
       sky.setSun(sunAtPort());
       nextSun = now + 1000;
     }
+    sky.setPlace({
+      eastM: town.pos.x,
+      northM: town.pos.z,
+      utcMs: utcNow(),
+      ...coordinates(town.pos),
+      localNorth: facing,
+    });
     sky.update({ ...ctx, timeSec });
     light.direction.scaleToRef(-105, light.position);
     light.position.z += 25;

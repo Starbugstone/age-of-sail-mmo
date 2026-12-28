@@ -21,6 +21,7 @@ import { horizonGLSL, mirrorFragment, skyGLSL, skyUniforms, skyViewSamplers, sky
 import { createLightningBolt } from './lightningBolt';
 import { createStarField, Firmament, galaxyHeart, galaxyPole } from './starField';
 import { MarineClimate } from './weather';
+import type { CelestialClock, CelestialState, meteorAt } from './celestial';
 
 /** Width of the mirrored sky, and the frames between two paintings of it. */
 const MIRROR = 256;
@@ -33,10 +34,11 @@ interface SolarPosition {
   z: number;
 }
 /** The ship on the chart, the globe and the shared clock. */
-export type EnvironmentPlace = SkyPlace & { readonly lat: number; readonly lon: number };
+export type EnvironmentPlace = SkyPlace & { readonly lat: number; readonly lon: number; readonly localNorth?: number };
 export interface EnvironmentOptions {
   readonly sun?: SolarPosition;
   readonly initial: EnvironmentState;
+  readonly onError?: (error: Error) => void;
 }
 export interface MarineEnvironment extends EnvironmentSystem {
   readonly optics: MarineOptics;
@@ -70,6 +72,19 @@ export class MarineOptics {
   readonly sun = new Vector3();
   readonly moon = new Vector3();
   readonly rainHaze = new Vector3();
+  catalogueCount = 0;
+  celestialError: Error | null = null;
+  celestial: CelestialState | null = null;
+  moonFraction = 1;
+  private celestialClock: CelestialClock | undefined;
+  private meteorAt: typeof meteorAt | undefined;
+  private celestialLoading = false;
+  private disposed = false;
+  private readonly moonLight = new Vector3();
+  private moonRadius = 0.0232;
+  private readonly meteorHead = new Vector3();
+  private readonly meteorTail = new Vector3();
+  private meteorBrightness = 0;
   day = 1;
   dusk = 0;
   /** How far the eye sees, after the morning mist. */
@@ -102,6 +117,7 @@ export class MarineOptics {
     private readonly scene: Scene,
     initial: EnvironmentState,
     quality: QualityPreset = 'medium',
+    private readonly onError: (error: Error) => void = (error) => console.error(error),
   ) {
     this.climate = new MarineClimate(initial);
     this.clouds = new CloudLayer(scene, quality);
@@ -127,7 +143,29 @@ export class MarineOptics {
     });
     this.atHour(initial.timeOfDayHours);
   }
+  get pendingCelestial(): boolean {
+    return !!this.place && !this.celestial;
+  }
+  reportCelestialError(error: Error): void {
+    this.celestialError = error;
+    this.onError(error);
+  }
   setPlace(place: EnvironmentPlace): void {
+    if (!this.celestialLoading) {
+      this.celestialLoading = true;
+      void import('./celestial')
+        .then((module) => {
+          if (this.disposed) return;
+          this.celestialClock = new module.CelestialClock();
+          this.meteorAt = module.meteorAt;
+        })
+        .catch((error: unknown) => {
+          if (!this.disposed)
+            this.reportCelestialError(
+              new Error('The night sky could not load. Reload to try again.', { cause: error }),
+            );
+        });
+    }
     this.place = place;
     this.clouds.setPlace(place);
   }
@@ -139,8 +177,35 @@ export class MarineOptics {
     this.hour = hour;
     if (position) this.sun.set(position.x, position.y, position.z);
     else solarDirection(hour, this.sun);
-    const lunar = ((hour - 23) * Math.PI) / 12;
-    this.moon.set(-0.86 * Math.cos(lunar), 0.105 + 0.55 * Math.sin(lunar), -0.64).normalize();
+    if (this.place && this.celestialClock) {
+      const p = this.place;
+      const before = this.celestial?.observer;
+      if (
+        !before ||
+        Math.abs(p.utcMs - before.utcMs) >= 1000 ||
+        Math.abs(p.lat - before.lat) > 0.001 ||
+        Math.abs(p.lon - before.lon) > 0.001 ||
+        (p.localNorth ?? 0) !== before.localNorth
+      ) {
+        this.celestial = this.celestialClock.at({
+          utcMs: p.utcMs,
+          lat: p.lat,
+          lon: p.lon,
+          localNorth: p.localNorth ?? 0,
+        });
+      }
+      const state = this.celestial!;
+      this.moon.set(state.moon.x, state.moon.y, state.moon.z);
+      this.moonLight.set(state.moonLight.x, state.moonLight.y, state.moonLight.z);
+      this.moonFraction = state.moonFraction;
+      this.moonRadius = state.moonRadius;
+    } else if (this.place) {
+      this.moon.set(0, -1, 0);
+      this.moonFraction = 0;
+    } else {
+      const lunar = ((hour - 23) * Math.PI) / 12;
+      this.moon.set(-0.86 * Math.cos(lunar), 0.105 + 0.55 * Math.sin(lunar), -0.64).normalize();
+    }
     this.day = daylight(this.sun.y);
     this.rainHaze.set(0.075 + 0.2 * this.day, 0.098 + 0.225 * this.day, 0.128 + 0.23 * this.day);
     this.dusk = (1 - smooth((this.sun.y - 0.015) / 0.48)) * this.day;
@@ -167,11 +232,21 @@ export class MarineOptics {
     const age = (((days - 5.76) / SYNODIC_DAYS) % 1) * 2 * Math.PI;
     const phase = 0.5 * (1 + Math.cos(age)) * 1.35 * Math.sign(Math.sin(age));
     this.moonFace.set(Math.sin(phase), Math.cos(phase));
-    const moonlight = (0.45 + 0.55 * Math.cos(phase / 2)) * (1 - 0.7 * weather.overcast);
+    const moonlight =
+      (this.celestial ? Math.pow(this.moonFraction, 1.8) : 0.45 + 0.55 * Math.cos(phase / 2)) *
+      (1 - 0.7 * weather.overcast);
     this.mood.set(mist, moonlight, time % 3600);
     whiteLight(day, this.dusk, weather.overcast, palette.low, moonlight * moonRisen(this.moon.y), this.white);
     this.whiteSeen.fromArray(filmGrade(this.white.asArray()));
-    this.firmament.turn(clouds.clock, this.place?.lat ?? 40, this.place?.lon ?? 12);
+    if (this.celestial) this.firmament.setRotation(this.celestial.rotation);
+    else this.firmament.turn(clouds.clock, 40, 12);
+    const meteor =
+      this.celestial && this.place && !still && day < 0.99 ? this.meteorAt?.(this.celestial, this.place.utcMs) : null;
+    this.meteorBrightness = meteor?.brightness ?? 0;
+    if (meteor) {
+      this.meteorHead.set(meteor.head.x, meteor.head.y, meteor.head.z);
+      this.meteorTail.set(meteor.tail.x, meteor.tail.y, meteor.tail.z);
+    }
     this.firmament.look(galaxyPole, this.pole);
     this.firmament.look(galaxyHeart, this.heart);
     const s = clouds.shift;
@@ -185,6 +260,7 @@ export class MarineOptics {
     const { palette } = this;
     m.setVector3('sunDir', this.sun);
     m.setVector3('moonDir', this.moon);
+    m.setFloat('moonFraction', this.moonFraction);
     m.setVector3('rainHaze', this.rainHaze);
     m.setVector3('airLow', palette.low);
     m.setVector3('airSun', palette.sun);
@@ -209,6 +285,12 @@ export class MarineOptics {
     m.setVector3('galaxyPole', this.pole);
     m.setVector3('galaxyHeart', this.heart);
     m.setVector2('moonFace', this.moonFace);
+    m.setFloat('moonRadius', this.moonRadius);
+    m.setVector3('moonLight', this.moonLight);
+    m.setFloat('celestialEnabled', this.celestial ? 1 : 0);
+    m.setVector3('meteorHead', this.meteorHead);
+    m.setVector3('meteorTail', this.meteorTail);
+    m.setFloat('meteorBrightness', this.meteorBrightness);
     m.setFloat('skyBlend', bake.progress);
     m.setTexture('skyFrom', bake.from);
     m.setTexture('skyTo', bake.to);
@@ -225,6 +307,7 @@ export class MarineOptics {
     this.clouds.bake.draw(this.mirrorBrush, this.mirror.wrapper, () => this.bindSky(this.mirrorBrush.effect));
   }
   dispose() {
+    this.disposed = true;
     this.scene.onAfterRenderObservable.remove(this.afterRender);
     this.mirror.texture.dispose();
     this.mirrorBrush.dispose();
@@ -234,7 +317,7 @@ export class MarineOptics {
 
 export function createEnvironment(scene: Scene, options: EnvironmentOptions): MarineEnvironment {
   gradeMaterials();
-  const optics = new MarineOptics(scene, options.initial);
+  const optics = new MarineOptics(scene, options.initial, 'medium', options.onError);
   const { climate, palette } = optics;
   const hemi = new HemisphericLight('skylight', Vector3.Up(), scene);
   const key = new DirectionalLight('sun or moon', new Vector3(0, -1, 0), scene);
@@ -270,7 +353,9 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
   dome.material = material;
-  const stars = createStarField(scene, skyGLSL, [...skyUniforms, ...skyViewUniforms], skyViewSamplers);
+  const stars = createStarField(scene, skyGLSL, [...skyUniforms, ...skyViewUniforms], skyViewSamplers, (error) =>
+    optics.reportCelestialError(error),
+  );
   const bolt = createLightningBolt(scene);
   const pixel = new Vector2();
   scene.fogMode = Scene.FOGMODE_EXP2;
@@ -286,7 +371,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     light.scaleToRef(-1, key.direction);
     key.diffuse.set(0.58 + 0.45 * day, 0.72 + 0.27 * day - 0.32 * dusk, 1 - 0.09 * day - 0.55 * dusk);
     const direct = clamp((sun.y + 0.04) / 0.16, 0, 1);
-    const moonlight = clamp((moon.y + 0.04) / 0.24, 0, 1);
+    const moonlight = clamp((moon.y + 0.04) / 0.24, 0, 1) * Math.pow(optics.moonFraction, 1.8);
     key.intensity =
       (0.12 + 0.34 * (1 - day) * moonlight + 2.2 * day * (0.32 + 0.68 * direct)) * (1 - 0.84 * storm) +
       0.9 * strike.glow;
@@ -361,7 +446,15 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
       climate.advance(ctx.timeSec);
       follow(ctx.timeSec, !!ctx.reducedMotion);
       optics.bindSky(material);
-      stars.mesh.setEnabled(optics.day < 0.9 && climate.weather.overcast < 0.75 && optics.clouds.bake.shown);
+      stars.setState(optics.celestial);
+      optics.catalogueCount = stars.catalogueCount;
+      stars.mesh.setEnabled(
+        !optics.pendingCelestial &&
+          stars.ready &&
+          optics.day < 0.9 &&
+          climate.weather.overcast < 0.75 &&
+          optics.clouds.bake.shown,
+      );
       if (stars.mesh.isEnabled()) {
         const engine = scene.getEngine();
         pixel.set(1.6 / engine.getRenderWidth(), 1.6 / engine.getRenderHeight());

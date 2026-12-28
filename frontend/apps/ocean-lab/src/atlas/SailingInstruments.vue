@@ -36,6 +36,13 @@ function level(key: keyof typeof levels, event: Event) {
     emit('sound', { [key]: event.target.valueAsNumber }, event.type === 'input');
 }
 const settings = ref<HTMLDialogElement>();
+const windowsGraphics = /Windows/.test(navigator.userAgent);
+const browserName = /Edg\//.test(navigator.userAgent)
+  ? 'Microsoft Edge'
+  : /Chrome\//.test(navigator.userAgent)
+    ? 'Google Chrome'
+    : 'your browser';
+const nvidiaActive = computed(() => /NVIDIA|GeForce|Quadro/i.test(props.renderer));
 const waypoint = computed(() => {
   const { pos, target } = props.ship;
   return target ? Math.atan2(target.x - pos.x, target.z - pos.z) : null;
@@ -110,6 +117,27 @@ defineExpose({ openSettings, closeSettings });
         <details>
           <summary>Graphics adapter</summary>
           <small id="adapter">{{ renderer || 'Graphics adapter unavailable' }}</small>
+          <p v-if="nvidiaActive" role="status">NVIDIA graphics is active.</p>
+          <details class="gpu-help">
+            <summary>Use NVIDIA or another dedicated GPU</summary>
+            <p>
+              The game already requests high-performance graphics. Your browser and operating system choose the adapter.
+            </p>
+            <template v-if="windowsGraphics">
+              <a href="ms-settings:display-advancedgraphics">Open Windows graphics settings</a>
+              <ol>
+                <li>Select {{ browserName }}. If it is missing, add the browser as a desktop app.</li>
+                <li>Choose <strong>Options → High performance</strong> and select your NVIDIA GPU, then save.</li>
+                <li>Fully close and restart {{ browserName }}, reopen the game and check the adapter above.</li>
+              </ol>
+              <small>If the link does not open, go to Windows Settings → System → Display → Graphics.</small>
+            </template>
+            <p v-else>
+              Choose high-performance graphics for your browser in your computer's graphics settings, then restart the
+              browser and check the adapter above.
+            </p>
+            <p>This setting is managed by your computer; the game cannot switch GPUs by name.</p>
+          </details>
         </details>
         <slot name="settings"></slot>
         <label class="sound"><input v-model="muted" type="checkbox" /> Mute sound</label>

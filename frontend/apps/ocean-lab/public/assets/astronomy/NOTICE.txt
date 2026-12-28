@@ -1,0 +1,45 @@
+Maestrale sky data and astronomy credits
+
+STAR CATALOGUE
+HYG Stellar Database version 4.1, by David Nash / Astronexus.
+Source: https://github.com/astronexus/HYG-Database/blob/c7f7f883fe678cc7680169a50ccd7dcc49b060ce/hyg/CURRENT/hygdata_v41.csv
+Current project: https://codeberg.org/astronexus/hyg
+Source licence: https://github.com/astronexus/HYG-Database/blob/c7f7f883fe678cc7680169a50ccd7dcc49b060ce/hyg/CURRENT/LICENSE
+
+The Maestrale star catalogue is an adaptation: selected Hipparcos stars to
+visual magnitude 6.0; converted degrees/hours and milliarcseconds to radians;
+retained colour index and proper motion; rounded numeric fields and sorted by
+magnitude. It contains 5,041 stars at the J2000 epoch. The downloadable
+catalogue is linked beside these credits in the chart footer.
+
+The source data and this adapted catalogue are licensed under Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/
+This data licence does not grant a licence to the rest of the game's code or art.
+No endorsement by the source authors is implied.
+
+ASTRONOMY CALCULATIONS
+Astronomy Engine version 2.1.19, by Don Cross.
+https://github.com/cosinekitty/astronomy
+
+MIT License
+
+Copyright (c) 2019-2023 Don Cross <cosinekitty@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

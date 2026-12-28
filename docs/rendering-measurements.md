@@ -4,6 +4,23 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Water sampling guards on 28 December 2026
+
+The current baked-sky renderer, based on `develop` at `3b60a097`, with the celestial integration in both variants. The baseline reverses only three water guards: skipping sunlight-shadow taps when their contribution is zero, skipping sediment after its existing distance fade, and reusing coincident ship-reflection taps. It is not a comparison with an older application build. Geometry, render size, effects, reflections and lighting remain the same.
+
+Windows Chrome, ANGLE Direct3D 11 on Intel UHD Graphics 0x9BC4, High at 1920 × 1080 and DPR 1. This initial run did not record the browser version. [`performanceWaterGuards.js`](../frontend/packages/ocean/tests/performanceWaterGuards.js) freezes the scene and wall-clock animation, warms each variant for 80 frames and measures three alternating windows of 40 complete-scene GPU samples. Each window includes shadows, reflections and the baked sky's jobs after the frame. The figures below are the median of the three window medians; the change is the median of paired candidate-minus-baseline windows, with their range.
+
+| View | Baseline GPU p50, ms | Guarded GPU p50, ms | Paired change, ms (range) |
+| --- | ---: | ---: | ---: |
+| Night | 65.70 | 65.66 | +0.64 (−2.95 to +3.13) |
+| Day | 63.09 | 61.00 | −2.09 (−2.33 to −1.86) |
+| Storm | 56.94 | 54.87 | −3.27 (−7.13 to −2.07) |
+| Horizon | 69.81 | 66.01 | −3.78 (−4.79 to −1.15) |
+
+**The host was busy with CPU checks.** These figures are indicative and need an idle-machine repeat. Night moves in both directions. The other three views favour the guarded shader in this run, but this does not establish a sustained speedup, an FPS gain or a fix for player-visible lag. GPU elapsed time can include waits between submitted work; it does not isolate shader execution or measure CPU astronomy and gameplay updates.
+
+All unchanged-variant pixel controls matched exactly. Night, day and horizon also matched exactly between variants; storm differed by one level in one 8-bit channel. Draw counts remained 55, 51, 51 and 59 respectively, and no timer was disjoint. The [text record](provenance/current-water-20261228.csv) preserves all 960 samples, window summaries, shader hashes and the busy-host qualification. Results from the superseded `6aa9f6f0` checkout are not evidence for this renderer.
+
 ## Harbour water, surf and horizon on 25 December 2026
 
 Production demo builds of `develop` at `150dcbdf` and of the branch, at `f296542a` for the first table and at `241616e3` for the second. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. In the first table both builds are open in one browser and take turns of 2.3 seconds with the other frozen: 24 turns each for the two Medium rows by day, 14 for the others. No timer result was disjoint, and the load average was under 5 before and after every row, here and in the second table. The change is the median of the differences between neighbouring turns, with the smallest and largest in brackets.

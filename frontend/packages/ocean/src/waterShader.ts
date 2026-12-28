@@ -679,7 +679,7 @@ ${bedLightGLSL}
   #endif
   // Break up the band at the chart's depth contours with stationary
   // patches of darker sediment. Never feed optical depth into navigation.
-  if(depth<20.){
+  if(depth<20. && dist<670.){
     float siltPatch=textureGrad(detailMap,p/151.,dx/151.,dy/151.).b;
     float shoal=(1.-smoothstep(1.,20.,depth))*(1.-smoothstep(380.,670.,dist));
     // Meadows of sea grass and weed: dark, blue-green and sharp-edged against the sand.
@@ -765,7 +765,7 @@ ${stillFragmentGLSL}
   #ifdef SHIP_LIGHT
   vec2 fromShip=p-gridCentre;
   float rangeM=length(fromShip);
-  if(rangeM<85.){
+  if(rangeM<85. && sunVisible>0. && day>0.){
     float reach=1.-smoothstep(48.,85.,rangeM);
     shade=shipShadow()*reach*sunVisible*day;
     deep*=1.-.28*shade;
@@ -783,8 +783,10 @@ ${stillFragmentGLSL}
       // Never sharp, or the facets break the hull into dots.
       float blur=1.3+proximity*(.2+1.2*breeze);
       vec2 smear=vec2(.0009,.0035+.016*breeze)*proximity;
-      vec4 image=.44*textureLod(shipMirror,uv,blur)
-                +.28*(textureLod(shipMirror,uv+smear,blur)+textureLod(shipMirror,uv-smear,blur));
+      vec4 centre=textureLod(shipMirror,uv,blur);
+      vec4 neighbours=centre+centre;
+      if(proximity>0.) neighbours=textureLod(shipMirror,uv+smear,blur)+textureLod(shipMirror,uv-smear,blur);
+      vec4 image=.44*centre+.28*neighbours;
       float coverage=(1.-smoothstep(230.,430.,dist))*image.a*(1.-.55*breaking)*(.88-.22*proximity);
       reflected=mix(reflected,image.rgb/max(.32,image.a),coverage);
       fresnel=mix(fresnel,max(.15,fresnel),coverage);
@@ -839,6 +841,7 @@ ${stillFragmentGLSL}
     bool solar=day>.25;
     vec3 disc=solar?sunDir:moonDir;
     float power=solar?min(1.,2.*day-.5)*smoothstep(-.012,.052,disc.y):(1.-4.*day)*smoothstep(-.012,.09,disc.y);
+    if(!solar) power*=pow(moonFraction,1.8);
     if(power>0.){
       vec3 halfVector=normalize(view+disc);
       // The sky-facing facet carries a broad gleam. A finer windlet can

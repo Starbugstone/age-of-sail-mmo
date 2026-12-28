@@ -3,7 +3,7 @@ import { parsePlan, reconcileOwner } from '@aos/net-sync';
 import type { ShipMotionState } from '@aos/contracts';
 import { connectionBadge, reconcilesOwner } from './connection';
 import { multiplayerEnabled } from './flag';
-import { correctedState, correctionGapM, ownerPose, reachedStop, voyageHelm } from './owner';
+import { correctedState, correctionGapM, observerPosition, ownerPose, reachedStop, voyageHelm } from './owner';
 
 const local: ShipMotionState = {
   pos: { x: 100, z: 200 },
@@ -16,6 +16,23 @@ const local: ShipMotionState = {
 };
 
 describe('owner reconciliation on the lab simulator', () => {
+  it('uses the accepted trajectory for the sky even when local prediction diverges', () => {
+    const plan = parsePlan({
+      v: 1,
+      actorId: 1,
+      sceneId: 'sea:mediterranean',
+      epoch: 1,
+      rev: 1,
+      t0: 1000,
+      start: { x: 10, z: 100, h: 0, v: 0 },
+      legs: [],
+      endMs: 1000,
+      end: 'arrived',
+    });
+    const predicted = { x: 100000, z: 200000 };
+    expect(observerPosition(plan, 1500, predicted)).toEqual({ x: 10, z: 100 });
+    expect(observerPosition(null, 1500, predicted)).toEqual(predicted);
+  });
   it('switches propulsion at the planned bend, even between syncs, then ships the oars before arrival', () => {
     const raw = {
       v: 1,

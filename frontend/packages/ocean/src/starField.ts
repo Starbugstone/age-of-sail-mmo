@@ -1,3 +1,6 @@
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import type { CelestialState } from './celestial';
+import { starDirection } from './starMath';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -34,6 +37,11 @@ export class Firmament {
     this.up.set(c * cl, s * cl, sl);
     this.north.set(-c * sl, -s * sl, cl);
   }
+  setRotation(rotation: readonly number[]): void {
+    this.east.set(rotation[0]!, rotation[3]!, rotation[6]!);
+    this.up.set(rotation[1]!, rotation[4]!, rotation[7]!);
+    this.north.set(rotation[2]!, rotation[5]!, rotation[8]!);
+  }
   look([x, y, z]: readonly [number, number, number], out: Vector3): Vector3 {
     const { east, up, north } = this;
     return out.set(
@@ -47,7 +55,7 @@ export class Firmament {
 export const galaxyPole = celestial(12.8573, 27.128);
 export const galaxyHeart = celestial(17.7603, -28.936);
 
-function stars(): number[][] {
+function legacyStars(): number[][] {
   const rows = catalogue.stars.map((row) => [...row]);
   let seed = 20261223;
   const random = () => {
@@ -65,31 +73,58 @@ function stars(): number[][] {
   return rows;
 }
 
-/** The night sky's stars in one draw, turned by the clock. A cloud in front of a star hides it. */
-export function createStarField(scene: Scene, skyGLSL: string, uniforms: string[], samplers: string[]) {
-  const mesh = new Mesh('stars', scene);
+export function starGeometry(utcMs: number | null, starCatalogue: readonly (readonly number[])[] = []) {
+  const rows =
+    utcMs === null
+      ? legacyStars().map(([ra, dec, magnitude, tint]) => [...celestial(ra!, dec!), magnitude!, tint!])
+      : starCatalogue
+          .map((star) => {
+            const p = starDirection(star, utcMs);
+            return [p.x, p.y, p.z, star[3]!, star[4]!];
+          })
+          .concat(Array.from({ length: 5 }, () => [0, 0, -1, 0, 0.3]));
   const positions: number[] = [],
     normals: number[] = [],
     indices: number[] = [];
-  for (const [ra, dec, magnitude, tint] of stars()) {
+  for (const [x, y, z, magnitude, tint] of rows) {
     const base = positions.length / 3;
-    const [x, y, z] = celestial(ra!, dec!);
     for (const [u, v] of [
       [-1, -1],
       [1, -1],
       [1, 1],
       [-1, 1],
     ]) {
-      positions.push(x, y, z);
+      positions.push(x!, y!, z!);
       normals.push(u! + 4 * v!, magnitude!, tint!);
     }
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  const data = new VertexData();
-  data.positions = positions;
-  data.normals = normals;
-  data.indices = indices;
-  data.applyToMesh(mesh);
+  return { positions, normals, indices };
+}
+
+/** Stars and the five naked-eye planets share one quad draw and one cloud sample per vertex. */
+export function createStarField(
+  scene: Scene,
+  skyGLSL: string,
+  uniforms: string[],
+  samplers: string[],
+  onError: (error: Error) => void = (error) => console.error(error),
+) {
+  const mesh = new Mesh('stars', scene);
+  mesh.alphaIndex = -2;
+  let geometry = starGeometry(null);
+  const apply = () => {
+    const data = new VertexData();
+    Object.assign(data, geometry);
+    data.applyToMesh(mesh, true);
+  };
+  apply();
+  let real = false;
+  let year = NaN;
+  let lastState: CelestialState | null = null;
+  let requested: CelestialState | null = null;
+  let starCatalogue: readonly (readonly number[])[] | undefined;
+  let loading: Promise<void> | undefined;
   mesh.alwaysSelectAsActiveMesh = true;
   mesh.isPickable = false;
   mesh.infiniteDistance = true;
@@ -110,8 +145,9 @@ export function createStarField(scene: Scene, skyGLSL: string, uniforms: string[
         gl_Position=vec4(2.,2.,2.,1.);
         light=vec3(0.);at=vec2(0.);
         float seen=smoothstep(.0,.20,d.y);
-        if(seen<=0.) return;
+        if(seen<=0. || dot(d,moonDir)>cos(moonRadius)) return;
         vec4 cloud=textureLod(skyTo,panorama(deckPoint(d)+skyShift.zw),0.);
+        if(skyBlend<1.) cloud=mix(textureLod(skyFrom,panorama(deckPoint(d)+skyShift.xy),0.),cloud,skyBlend);
         seen*=1.-smoothstep(.06,.55,cloud.r);
         seen*=1.-.8*skyMood.y*exp(-9.*(1.-max(0.,dot(d,moonDir))));
         float flux=pow(10.,-.4*(normal.y-1.));
@@ -121,8 +157,9 @@ export function createStarField(scene: Scene, skyGLSL: string, uniforms: string[
              *clamp(.95*pow(flux,.36),.16,1.8)*seen*glitter*(1.-day)*(1.-day);
         float v=sign(normal.x),u=normal.x-4.*v;
         at=vec2(u,v);
-        vec4 p=worldViewProjection*vec4(d*17000.,1.);
-        gl_Position=p+vec4(at*size*pixel*p.w,0.,0.);
+        vec4 p=worldViewProjection*vec4(d*1000.,1.);
+        if(p.w<=0.) return;
+        gl_Position=vec4(p.xy+at*size*pixel*p.w,p.w,p.w);
       }`,
       fragmentSource: `precision highp float;
       varying vec2 at; varying vec3 light;
@@ -139,9 +176,62 @@ export function createStarField(scene: Scene, skyGLSL: string, uniforms: string[
     },
   );
   material.alphaMode = Constants.ALPHA_ADD;
+  material.depthFunction = Constants.LEQUAL;
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   mesh.material = material;
   mesh.setEnabled(false);
-  return { mesh, material };
+  function setState(state: CelestialState | null) {
+    requested = state;
+    if (state && !starCatalogue) {
+      loading ??= import('./starCatalogue')
+        .then((module) => {
+          starCatalogue = module.starCatalogue;
+          if (!mesh.isDisposed()) setState(requested);
+        })
+        .catch((error: unknown) => {
+          if (!mesh.isDisposed())
+            onError(new Error('The star catalogue could not load. Reload to try again.', { cause: error }));
+        });
+      return;
+    }
+    const nextYear = state ? new Date(state.observer.utcMs).getUTCFullYear() : NaN;
+    if (!!state !== real || (state && nextYear !== year)) {
+      real = !!state;
+      year = nextYear;
+      geometry = starGeometry(state ? Date.UTC(year, 6, 1) : null, starCatalogue);
+      lastState = null;
+      apply();
+    }
+    if (!state || state === lastState) return;
+    lastState = state;
+    const r = state.rotation;
+    for (const [i, body] of state.planets.entries()) {
+      const x = r[0]! * body.x + r[1]! * body.y + r[2]! * body.z;
+      const y = r[3]! * body.x + r[4]! * body.y + r[5]! * body.z;
+      const z = r[6]! * body.x + r[7]! * body.y + r[8]! * body.z;
+      for (let corner = 0; corner < 4; corner++) {
+        const at = (starCatalogue!.length + i) * 12 + corner * 3;
+        geometry.positions[at] = x;
+        geometry.positions[at + 1] = y;
+        geometry.positions[at + 2] = z;
+        geometry.normals[at + 1] = body.magnitude;
+        geometry.normals[at + 2] = i === 2 ? 1.2 : 0.3;
+      }
+    }
+    mesh.updateVerticesData(VertexBuffer.PositionKind, geometry.positions);
+    mesh.updateVerticesData(VertexBuffer.NormalKind, geometry.normals);
+  }
+  return {
+    mesh,
+    material,
+    setState,
+    get ready() {
+      return !requested || !!starCatalogue;
+    },
+    get catalogueCount() {
+      return starCatalogue?.length ?? 0;
+    },
+    whenReady: () => loading ?? Promise.resolve(),
+  };
 }

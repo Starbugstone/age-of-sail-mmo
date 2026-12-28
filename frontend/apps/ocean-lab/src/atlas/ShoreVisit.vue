@@ -30,7 +30,7 @@ import type { Town } from './chart';
 import { townPlan } from './town';
 import { trade } from './markets';
 import { displayed } from '../port/townsfolk';
-import { sunlight } from './sun';
+import { coordinates, sunlight } from './sun';
 import { appearance } from './harbour';
 import { maxHull } from './repairs';
 import type { Stage } from './crisis/crisisRules';
@@ -131,12 +131,18 @@ const plan = {
 };
 const clues = props.online || props.sharedGuest ? [] : tradeClues(props.town).slice(0, 4);
 const talk = computed(() => tavernTalk(props.town, clues, conversation.value.at, conversation.value.visit));
-const sun = () =>
-  sunlight(
-    props.utcNow(),
-    props.town.pos,
-    Math.atan2(props.town.landing.x - props.town.approach.x, props.town.landing.z - props.town.approach.z),
-  );
+const localNorth = Math.atan2(
+  props.town.landing.x - props.town.approach.x,
+  props.town.landing.z - props.town.approach.z,
+);
+const place = () => ({
+  eastM: props.town.pos.x,
+  northM: props.town.pos.z,
+  utcMs: props.utcNow(),
+  ...coordinates(props.town.pos),
+  localNorth,
+});
+const sun = () => sunlight(props.utcNow(), props.town.pos, localNorth);
 const env = computed(() => {
   const timeOfDayHours = sun().hour;
   if (props.tour && props.previewWeather) return { ...props.previewWeather, timeOfDayHours };
@@ -210,7 +216,7 @@ async function save() {
       :damage-fraction="!tour && ship.condition ? 1 - ship.condition.hull / maxHull : 0"
       :quality="quality"
       :environment="env"
-      :harbour="{ sun, plan, utcNow, tour }"
+      :harbour="{ sun, plan, utcNow, tour, place }"
       @mute="emit('mute')"
       @standing="emit('shown')"
       @return-aboard="emit('board')"

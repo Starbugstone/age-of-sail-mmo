@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import starCatalogueUrl from '@shared/data/astronomy/stars.json?url';
 import {
   computed,
   inject,
@@ -1684,7 +1685,9 @@ onBeforeUnmount(() => {
         <a href="assets/world/relief/NOTICE.txt" target="_blank" rel="noopener">Copernicus DEM</a> ·
         <a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noopener">ESA WorldCover</a> ·
         <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
-        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> ·
+        <a href="assets/astronomy/NOTICE.txt" target="_blank" rel="noopener">Sky credits</a> ·
+        <a :href="starCatalogueUrl" download="maestrale-stars.json">Star catalogue (CC BY-SA 4.0)</a></span
       >
     </footer>
   </section>

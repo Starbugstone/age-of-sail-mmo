@@ -1,0 +1,15 @@
+{
+  "source": "NASA/JPL Horizons API, retrieved 2026-12-28; observer coord@399, geodetic 12.3155E 45.4408N 0km, APPARENT=AIRLESS, quantities 4,9,10,13",
+  "utcMs": 1798488000000,
+  "latitude": 45.4408,
+  "longitude": 12.3155,
+  "toleranceDeg": 0.025,
+  "bodies": [
+    {"name":"Moon","azimuthDeg":69.125027,"altitudeDeg":-13.619155,"magnitude":-11.006,"illuminatedPercent":70.00733,"diameterArcsec":1913.144},
+    {"name":"Mercury","azimuthDeg":283.554909,"altitudeDeg":-48.059371,"magnitude":-1.169},
+    {"name":"Venus","azimuthDeg":1.460921,"altitudeDeg":-59.159724,"magnitude":-4.599},
+    {"name":"Mars","azimuthDeg":66.060431,"altitudeDeg":-7.443526,"magnitude":-0.081},
+    {"name":"Jupiter","azimuthDeg":73.790257,"altitudeDeg":3.049775,"magnitude":-2.388},
+    {"name":"Saturn","azimuthDeg":231.392820,"altitudeDeg":32.753235,"magnitude":0.722}
+  ]
+}

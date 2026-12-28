@@ -40,6 +40,7 @@ import { duelScene } from './duel/scene';
 import { PatrolFleet } from './duel/patrol';
 import { createSeaAudio, type SeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy, SurfacePulses } from '@aos/ocean';
+import type { CelestialState } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
   LocalShipSimulator,
@@ -252,6 +253,7 @@ const hullId = stockHull.id;
 const ARROW_REACH_M = 1500;
 /** Read-only state for verification recipes (`window.__maestrale.inspect()`). */
 export interface SailingInspection {
+  celestial: { catalogueStars: number; state: CelestialState | null };
   pos: Vec2;
   headingRad: number;
   speedKn: number;
@@ -407,6 +409,10 @@ export async function sail(
   let sunUtc = setup?.utcMs ?? Date.now();
   let sun = sunlight(sunUtc, start.pos);
   const environment = createEnvironment(scene, {
+    onError: (error: Error) => {
+      console.warn('Sky unavailable', error);
+      notify('The night sky could not load. You can keep sailing; reload to retry.');
+    },
     sun,
     initial: {
       wind: { fromRad: setup?.windFromRad ?? start.headingRad + 1.7, speedMs: setup?.windSpeedMs ?? 6.5 },
@@ -1765,15 +1771,16 @@ export async function sail(
       focus: rig.focus,
       reducedMotion,
     };
+    const observer = session?.observerPosition(utc, m.pos) ?? m.pos;
     // Sample the sun and the helm from the same clock, including after a server clock correction.
     if (rebase || Math.abs(utc - sunUtc) >= 1000) {
       sunUtc = utc;
-      sun = sunlight(utc, m.pos);
+      sun = sunlight(utc, observer);
       environment.setSun(sun);
       const { lat, lon } = coordinates(m.pos);
       ocean.setSeaPlace(lat, lon);
     }
-    environment.setPlace({ eastM: m.pos.x, northM: m.pos.z, utcMs: utc, ...coordinates(m.pos) });
+    environment.setPlace({ eastM: observer.x, northM: observer.z, utcMs: utc, ...coordinates(observer) });
     environment.update(ctx);
     seaSound.lightning(environment.optics.thunderbolt);
     attitude = combat
@@ -2000,7 +2007,12 @@ export async function sail(
           rig,
           shot,
           frame,
-          loaded: () => ready && terrainBuilt && coast.settled(),
+          loaded: () =>
+            ready &&
+            terrainBuilt &&
+            coast.settled() &&
+            (!!environment.optics.celestialError ||
+              (!environment.optics.pendingCelestial && environment.optics.catalogueCount > 0)),
           scaling: () => renderScale(quality),
           resetMotion() {
             ship.resetMotion();
@@ -2067,6 +2079,10 @@ export async function sail(
       target: stop && { ...stop },
       legs: remainingStops(route).map((p) => ({ ...p })),
       utcMs: utc,
+      celestial: {
+        catalogueStars: environment.optics.catalogueCount,
+        state: structuredClone(environment.optics.celestial),
+      },
       seaBasin: seaBasinAt(m.pos),
       activeGround: active
         ? {

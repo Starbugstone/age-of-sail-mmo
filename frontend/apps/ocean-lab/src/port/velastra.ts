@@ -14,6 +14,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentState, QualityPreset, ShipVisual } from '@aos/contracts';
 import { createEnvironment } from '@aos/ocean';
+import type { EnvironmentPlace } from '@aos/ocean';
 import { loadLabShip } from '../modelAssets';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { placeLandmark } from './landmark';
@@ -23,6 +24,7 @@ import { quayM } from '../atlas/townArt';
 import { townLife } from '../atlas/townLifeMaterial';
 import { streetLight } from './streetLight';
 export interface HarbourSetting {
+  place?: () => EnvironmentPlace;
   sun: () => { hour: number; x: number; y: number; z: number };
   plan: Plan;
   utcNow?: () => number;
@@ -95,8 +97,9 @@ export async function buildVelastra(
   town: Waterfront,
   harbour: HarbourSetting | undefined,
   pause: () => Promise<void>,
+  onError?: (error: Error) => void,
 ) {
-  const sky = createEnvironment(scene, { initial: environment(), sun: harbour?.sun() });
+  const sky = createEnvironment(scene, { initial: environment(), sun: harbour?.sun(), onError });
   await pause();
   let nextSun = 0;
   sky.setQuality(quality);
@@ -227,6 +230,8 @@ export async function buildVelastra(
       sky.setSun(harbour.sun());
       sky.setEnvironment(environment());
     }
+    const place = harbour?.place?.();
+    if (place) sky.setPlace(place);
     sky.update({ ...ctx, timeSec: elapsed });
     if (refresh) {
       lightLanterns();
