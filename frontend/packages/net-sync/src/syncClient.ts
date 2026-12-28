@@ -235,7 +235,7 @@ export class SyncClient {
   private hidden = false;
   private nextPollMs: number;
   private pollBaseMs = 0;
-  /** A visit changed or the ship left her berth: the next poll follows the ordinary pace, not the quiet one. */
+  /** A visit changed, the ship left her berth or an answer was lost: the next poll follows the ordinary pace, not the quiet one. */
   private stirred = false;
   private failures = 0;
   private retryAtMs = Number.NEGATIVE_INFINITY;
@@ -422,7 +422,7 @@ export class SyncClient {
   }
 
   /** End a quiet wait. The next poll goes out as soon as the ordinary pace allows. */
-  townChanged(): void {
+  stir(): void {
     if (!this.isActive()) return;
     this.stirred = true;
     this.pump();

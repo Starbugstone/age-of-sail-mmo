@@ -59,6 +59,7 @@ import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
 import { ConnectionBadgeView } from './badge';
 import { fetchTransport } from './transport';
+import { onLostAnswer } from '../apiRequest';
 import { SESSION_ENDED, SIGNED_IN_AGAIN } from '../sessionEvents';
 
 export { multiplayerEnabled } from './flag';
@@ -257,6 +258,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       roster.apply(entries, serverNow);
       reconcileFleet();
     }),
+    // The connection may be gone. Learn it before the page asks again for what it missed (useRereads.ts).
+    onLostAnswer(() => client.stir()),
   ];
 
   function reconcileFleet(): void {
@@ -376,7 +379,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       fleet.update(ctx, samples(serverNow), wind, lightsOn, nameplates, client.ownPlan?.actorId ?? null);
     },
     steer: () => relay.steer(),
-    townChanged: () => client.townChanged(),
+    townChanged: () => client.stir(),
     setVoyage(waypoints, sails) {
       client.setVoyage(waypoints, sails);
       // It replaces the helm's order, also when it ends before the next frame.
