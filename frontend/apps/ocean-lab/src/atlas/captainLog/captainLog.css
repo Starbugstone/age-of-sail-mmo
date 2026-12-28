@@ -182,7 +182,14 @@ h2 {
   opacity: 0.8;
 }
 .motto {
-  margin: 0.8em 0 0.6em;
+  margin: 0.8em 0 0.3em;
+}
+.reaches {
+  margin: 0 0 0.8em;
+}
+.earned {
+  color: #1d5a32;
+  font-weight: 700;
 }
 
 .goals,

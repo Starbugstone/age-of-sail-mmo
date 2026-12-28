@@ -9,7 +9,7 @@ import { useChartStep, useStep } from './useStep';
 
 it('writes the step once a second and on a change of cargo, not with every reading', async () => {
   const goal = goals.find((g) => g.id === 'first-profit')!;
-  const pursuit = goalPursuit(goal, emptyLog());
+  const pursuit = goalPursuit(goal, emptyLog(), false);
   const next = vi.spyOn(pursuit, 'step');
   const now = shallowReactive({ pursuit, ship: reading({ utcMs: 0 }) });
   useStep(now);
@@ -30,6 +30,7 @@ it('moves the chart’s mark with the cargo and its buyer, while the ship lies s
   const goal = goalPursuit(
     goals.find((g) => g.id === 'first-profit')!,
     emptyLog(),
+    false,
   );
   const chioggia = towns.find((t) => t.name === 'Chioggia')!;
   const now = shallowReactive({ goal, ship: reading({ range: 9000 }) });
