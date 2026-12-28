@@ -17,12 +17,14 @@ import { soloCallingKey, traitById } from '../company/traits';
 import { read } from '../marketRequest';
 import { fetchTransport } from '../../multiplayer/transport';
 import { journalKey, memoryStore, type SoloStore } from '../soloStore';
-import { quayPoint } from '../tradeDesk';
+import { quayPoint, silver } from '../tradeDesk';
 import { keepCalling, noteBusiness, readSoloCalling } from './soloCalling';
 import { offersAt } from './boards';
 import { legText, nextLeg, say, understood, wantedDeeds, workTitle } from './callingGuide';
 import {
+  callings,
   emptyRecord,
+  finished,
   legsOf,
   noTask,
   payFor,
@@ -36,7 +38,7 @@ import {
   type Task,
   type TaskState,
 } from './callingRules';
-import { bring, idle, outcome, terms } from './callingTerms';
+import { bring, idle, outcome } from './callingTerms';
 import type { CallingOrder } from './soloOrders';
 import { patronById, taleOf } from './tales';
 import { useCallings } from './useCallings';
@@ -62,37 +64,36 @@ describe('what a paper says', () => {
       const tale = taleOf(offer.work);
       const words = [
         workTitle(offer),
-        ...[tale.ask, tale.brief, tale.turn, ...tale.ends.flatMap((e) => [e.name, e.stake, e.done])].map((text) =>
-          say(text, offer),
-        ),
+        ...[
+          tale.ask,
+          tale.brief,
+          tale.before,
+          tale.matters,
+          tale.turn,
+          ...tale.ends.flatMap((e) => [e.name, e.stake, e.done]),
+        ].map((text) => say(text, offer)),
         ...legsOf(offer).map((leg) => legText(offer, leg)),
         bring(offer),
         ...([0, 1] as const).flatMap((end) => {
           const o = outcome(offer, end, emptyRecord);
-          return [o.pay, o.where, ...o.lines.map((l) => l.text)];
+          return [o.where, ...o.costs];
         }),
       ].join(' ');
       expect(words, offer.work).not.toMatch(/[{}]|undefined|NaN|gn-\d/);
     }
   });
-  it('shows for each end what the rules will do', () => {
+  it('says for each end where it leads and what it costs, and leaves out what it brings', () => {
     const offer = paperOf('first-cargo');
     const [kept, sold] = ([0, 1] as const).map((end) => outcome(offer, end, emptyRecord));
     expect(kept!.where).toMatch(/^Right here in /);
-    expect(kept!.lines.map((l) => l.text)).toEqual([
-      expect.stringContaining('as trader'),
-      'Oriana becomes a friend, and pays 10% more',
-    ]);
+    expect(kept!.costs).toEqual([]);
     expect(sold!.where).toMatch(/, .*about /);
-    expect(sold!.lines.at(-1)).toEqual({ good: false, text: 'Oriana is let down, and pays 10% less' });
-    const friend: CallingRecord = { ...emptyRecord, regard: { oriana: 1 } };
-    expect(terms(offer, friend).pay).not.toBe(terms(offer, emptyRecord).pay);
-    expect(outcome(offer, 0, friend).lines.at(-1)!.text).toBe('Oriana stays your friend');
-    for (const end of [0, 1] as const)
-      expect(outcome(offer, end, emptyRecord, 5).lines).toContainEqual({
-        good: true,
-        text: '5 renown, for your first work with Oriana',
-      });
+    expect(sold!.costs).toEqual(['Oriana is let down, and pays you 10% less from then on']);
+    const cross: CallingRecord = { ...emptyRecord, regard: { oriana: -1 } };
+    expect(outcome(offer, 1, cross).costs).toEqual(['Oriana stays cross with you']);
+    expect(outcome(paperOf('sealed-letters'), 1, emptyRecord).costs).toContain(
+      'It counts as the work of a pirate, not of a friend of the merchants',
+    );
   });
 });
 
@@ -100,13 +101,13 @@ describe('the next step', () => {
   it('leads to a place for every leg but a hail, and to the last port once the end is chosen', () => {
     for (const offer of month) {
       legsOf(offer).forEach((leg, i) => {
-        const step = nextLeg(task(offer, { leg: i }), emptyRecord, reading({ x: 0, z: 0 }));
+        const step = nextLeg(task(offer, { leg: i }), reading({ x: 0, z: 0 }));
         if (leg !== 'hail') expect(step.place, offer.work + ' ' + leg).toBeDefined();
         expect(step.text).not.toMatch(/undefined|[{}]/);
       });
       const all = legsOf(offer).length;
-      expect(nextLeg(task(offer, { leg: all }), emptyRecord, reading()).place).toBeUndefined();
-      const step = nextLeg(task(offer, { leg: all, end: 1 }), emptyRecord, reading({ x: 0, z: 0 }));
+      expect(nextLeg(task(offer, { leg: all }), reading()).place).toBeUndefined();
+      const step = nextLeg(task(offer, { leg: all, end: 1 }), reading({ x: 0, z: 0 }));
       expect(step.place!.name).toBe(towns.find((t) => t.id === portOf(offer, 1))!.name);
     }
   });
@@ -116,15 +117,15 @@ describe('the next step', () => {
     const plan = { good: offer.good!, port: other.id };
     const at = reading({ x: 0, z: 0 }, { laden: true });
     const silver = goals.find((g) => g.measure === 'profitMinor')!;
-    expect(goalPursuit(silver, emptyLog()).step(at, plan).place?.name).toBe(other.name);
-    const work = workPursuit(task(offer), emptyRecord);
+    expect(goalPursuit(silver, emptyLog(), false).step(at, plan).place?.name).toBe(other.name);
+    const work = workPursuit(task(offer));
     expect(work.step(at, plan)).toEqual(work.step(at));
     expect(work.step(at, plan).place?.name).toBe(towns.find((t) => t.id === offer.there)!.name);
   });
   it('sets no course to the quay she lies off', () => {
     const offer = paperOf('first-cargo');
     const there = towns.find((t) => t.id === offer.there)!;
-    const step = (pos: Reading['pos']) => nextLeg(task(offer), emptyRecord, reading(pos));
+    const step = (pos: Reading['pos']) => nextLeg(task(offer), reading(pos));
     expect(step(quayPoint(there))).toEqual({ text: step({ x: 0, z: 0 }).text });
   });
   it('asks the lookout again for a place the log already has', () => {
@@ -135,13 +136,13 @@ describe('the next step', () => {
   });
   it('stands on the tracker with how far it has come, as a goal does', () => {
     const offer = month.find((o) => legsOf(o)[0] === 'sell')!;
-    const [fresh, half] = [0, 3].map((count) => workPursuit(task(offer, { count }), emptyRecord));
+    const [fresh, half] = [0, 3].map((count) => workPursuit(task(offer, { count })));
     expect(fresh!.title).toBe(workTitle(offer));
     expect(fresh!.share).toBe(0);
     expect(half!.share).toBeGreaterThan(0);
     expect(fresh!.kicker).toBe(`Commission · 1 of ${legsOf(offer).length + 1}`);
     const silver = goals.find((g) => g.measure.endsWith('Minor') && g.target > 100)!;
-    expect(goalPursuit(silver, emptyLog()).kicker).toContain(`0 of ${silver.target / 100}`);
+    expect(goalPursuit(silver, emptyLog(), false).kicker).toContain(`0 of ${silver.target / 100}`);
   });
 });
 
@@ -152,8 +153,7 @@ it('sends a captain to a ship they have not hailed yet', () => {
   );
   const crew = (id: number, name: string, range: number) => ({ id, name, range }) as Reading['contacts'][number];
   const [met, other] = [crew(7, 'Red Egret', 300), crew(8, 'Sant Elm', 900)];
-  const step = (contacts: Reading['contacts']) =>
-    nextLeg(hail, emptyRecord, reading(venice.approach, { contacts })).text;
+  const step = (contacts: Reading['contacts']) => nextLeg(hail, reading(venice.approach, { contacts })).text;
   expect(step([met, other])).toContain('Sant Elm');
   expect(step([met])).toContain('No other ship in sight');
 });
@@ -275,7 +275,7 @@ describe('the page', () => {
       if (leg === 'hail') noteDeed(store, { type: 'hail', ship: 2 } as never, noon, offer.there);
     }
     expect(turning(page.task.value.now!)).toBe(true);
-    await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' }));
+    await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Next: choose how it ends' }));
     expect(page.quay.value?.kind).toBe('decide');
     const id = workById.get(offer.work)!.patron;
     await vi.waitFor(() =>
@@ -291,13 +291,17 @@ describe('the page', () => {
     page.docked.value = towns.find((t) => t !== last && t.rank <= 3)!;
     expect(await page.order(finish), 'in another port').toBe(false);
     page.docked.value = last;
-    expect(page.quay.value?.kind).toBe('over');
+    expect(page.quay.value).toMatchObject({ kind: 'over', line: 'Your pay is ready', act: 'Hand it over' });
     expect(page.giver.value).toMatchObject({ key, mark: 'return', id });
     const before = soloTill(store).purse;
     expect(await page.order(finish)).toBe(true);
     expect(await page.order(finish), 'once').toBe(false);
     expect(soloTill(store).purse - before).toBe(payFor(offer, 0, emptyRecord));
-    await vi.waitFor(() => expect(page.told).toContainEqual(expect.objectContaining({ kind: 'paid', renown: 5 })));
+    await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'paid', keep: true }));
+    expect(page.told.filter((m) => m.kind === 'paid')).toHaveLength(1);
+    const { reward } = page.told.at(-1)!;
+    expect(reward!.gains[0]!.what).toBe(`+${silver(payFor(offer, 0, emptyRecord)).replace('.00', '')} silver`);
+    expect(reward!.gains.map((g) => g.what)).toContain('+5 renown');
     expect(page.task.value.now).toBeNull();
     expect(page.quayAtHelm.value, 'the board calls loudly only once').toBeUndefined();
     page.docked.value = venice;
@@ -327,7 +331,7 @@ describe('the page', () => {
             const say = () => {
               void [page.quay.value, page.note.value, page.wanted()];
               if (!hand) return;
-              void [workTitle(hand), terms(hand, emptyRecord), bring(hand), nextLeg(hand, emptyRecord, reading())];
+              void [workTitle(hand), bring(hand), nextLeg(hand, reading())];
               void [
                 outcome(hand, 0, emptyRecord),
                 outcome(hand, 1, emptyRecord),
@@ -519,7 +523,9 @@ describe('the page', () => {
       expect(reads(), 'a read that failed waits longer').toBe(2);
       await sail(page, 15_000);
       expect(page.quay.value?.kind).toBe('decide');
-      await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' }));
+      await vi.waitFor(() =>
+        expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Next: choose how it ends' }),
+      );
       await sail(page, 60_000);
       expect(reads()).toBe(3);
     });
@@ -561,6 +567,116 @@ describe('the page', () => {
     });
   });
 
+  describe('online, when the answer to a hand-over is lost', () => {
+    const offer = paperOf('rope-samples');
+    const legs = legsOf(offer).length;
+    const work = workById.get(offer.work)!;
+    const before: TaskState = { rev: 5, now: task(offer, { leg: legs, end: 0 }) };
+    const after = finished(emptyRecord, before.now!, 0, noon);
+    const key = 'maestrale.captain.calling.sent.v1.12';
+    const page = (task: TaskState, record = emptyRecord) => ({ calling: { record, task, board: [] } });
+    beforeEach(() => vi.useFakeTimers({ now: noon }));
+    afterEach(() => vi.useRealTimers());
+    const sail = async (at: ReturnType<typeof open>, ms: number) => {
+      for (let t = 0; t < ms; t += 1000) {
+        await vi.advanceTimersByTimeAsync(1000);
+        at.ship.value = reading();
+        await nextTick();
+      }
+    };
+    const orders = () => requests.filter((r) => r.body);
+    /** The order went out, and nothing came back before the page was closed. */
+    async function closed(store: SoloStore) {
+      answer = (body) => (body ? new TypeError('offline') : page(before));
+      const at = open(true, store, () => 5, 12);
+      await sail(at, 25_000);
+      expect(await at.order({ action: 'finish', offer: offer.key, end: 0 })).toBe(false);
+      scope.stop();
+      scope = effectScope();
+      return orders()[0]!.body;
+    }
+
+    it('asks again after a reload, ever more seldom, and tells the settled figures once', async () => {
+      const store = memoryStore();
+      const sent = await closed(store);
+      requests.length = 0;
+      answer = (body) => (body ? new TypeError('offline') : page({ rev: 6, now: null }, after));
+      const at = open(true, store, () => 0, 12);
+      await sail(at, 600_000);
+      expect(orders().length).toBeGreaterThanOrEqual(4);
+      expect(orders().length, 'not every few seconds').toBeLessThanOrEqual(6);
+      for (const { body } of orders()) expect(body).toEqual(sent);
+      expect(at.told).toEqual([]);
+      expect(store.getItem(key)).not.toBe('');
+
+      answer = (body) => (body ? { receipt: { total: 490, purseMinor: 1 } } : page({ rev: 6, now: null }, after));
+      await sail(at, 300_000);
+      await vi.waitFor(() => expect(at.told).toHaveLength(1));
+      const gains = at.told[0]!.reward!.gains.map((g) => g.what);
+      expect(gains.slice(0, 2)).toEqual(['+4.90 silver', expect.stringMatching(/^\+\d+ experience as /)]);
+      expect(gains).toContain('+5 renown');
+      expect(store.getItem(key)).toBe('');
+      const count = orders().length;
+      await sail(at, 300_000);
+      expect(orders()).toHaveLength(count);
+    });
+
+    it('tells all it brought although the record has moved on since', async () => {
+      const store = memoryStore();
+      await closed(store);
+      const later = { ...after, rev: 9, xp: { ...after.xp, explorer: 40 } };
+      answer = (body) => (body ? { receipt: { total: 490 } } : page({ rev: 9, now: null }, later));
+      const at = open(true, store, () => 0, 12);
+      await sail(at, 25_000);
+      await vi.waitFor(() => expect(at.told).toHaveLength(1));
+      const { friend, calling = work.calling } = work.ends[0]!;
+      const kinds = at.told[0]!.reward!.gains.map((g) => g.kind);
+      expect(kinds).toContain('skill');
+      expect(kinds.includes('friend')).toBe(!!friend);
+      expect(at.told[0]!.reward!.gains.filter((g) => g.kind === 'skill')).toHaveLength(1);
+      expect(at.told[0]!.reward!.gains[1]!.what).toContain(callings.find((c) => c.id === calling)!.id.slice(0, 5));
+    });
+
+    it('keeps asking for one hand-over after the next was paid', async () => {
+      const store = memoryStore();
+      const sent = await closed(store);
+      const next = paperOf('rope-samples');
+      const hand: TaskState = { rev: 8, now: { ...before.now!, ...next, key: 'the-next-paper' } };
+      answer = (body) => (body ? new TypeError('offline') : page(hand, after));
+      const at = open(true, store, () => 0, 12);
+      await sail(at, 25_000);
+      const paid = { ...after, rev: after.rev + 1 };
+      answer = (body) =>
+        (body as { offer?: string } | undefined)?.offer === 'the-next-paper'
+          ? { receipt: { total: 200 }, calling: { record: paid, task: { rev: 9, now: null } } }
+          : body
+            ? new TypeError('offline')
+            : page({ rev: 9, now: null }, paid);
+      expect(await at.order({ action: 'finish', offer: 'the-next-paper', end: 0 })).toBe(true);
+      await vi.waitFor(() => expect(at.told).toHaveLength(1));
+      answer = (body) => (body ? { receipt: { total: 490 } } : page({ rev: 9, now: null }, paid));
+      await sail(at, 300_000);
+      await vi.waitFor(() => expect(at.told).toHaveLength(2));
+      expect(at.told.map((m) => m.reward!.gains[0]!.what)).toEqual(['+2 silver', '+4.90 silver']);
+      expect(orders().at(-1)!.body).toEqual(sent);
+      expect(store.getItem(key)).toBe('');
+    });
+
+    it('sends nothing from a note it cannot read', async () => {
+      const order = { action: 'finish', offer: offer.key, end: 0 };
+      for (const last of [undefined, null, {}, { task: before }, { record: { xp: 3 }, task: before }, { record: {} }]) {
+        const store = memoryStore();
+        store.setItem(key, JSON.stringify([{ commandId: 'a', epoch: 4, order, last, renown: 0 }]));
+        requests.length = 0;
+        answer = () => page({ rev: 6, now: null }, after);
+        const at = open(true, store, () => 0, 12);
+        await sail(at, 30_000);
+        expect(orders(), JSON.stringify(last)).toEqual([]);
+        expect(at.loaded.value).toBe(true);
+      }
+    });
+  });
+
   it('online, does not call an errand paid that another tab gave up', async () => {
     const offer = board()[0]!;
     const over: TaskState = { rev: 5, now: task(offer, { leg: legsOf(offer).length, end: 0 }) };
@@ -592,7 +708,7 @@ describe('the page', () => {
       page.ship.value = reading();
       await vi.waitFor(() => expect(page.task.value.now?.key).toBe(offer.key));
       passNews({ calling: { record, task: { rev, now: null } } });
-      await vi.waitFor(() => expect(page.told.map((m) => m.kind)).toEqual(paid ? ['paid', 'level'] : ['level']));
+      await vi.waitFor(() => expect(page.told.map((m) => m.kind)).toEqual([paid ? 'paid' : 'title']));
     }
   });
 
@@ -742,12 +858,73 @@ describe('the page', () => {
     page.ship.value = reading();
     await vi.waitFor(() => expect(page.loaded.value).toBe(true));
     const paid = { record: { ...emptyRecord, rev: 1, xp: { trader: 1 } }, task: { rev: 2, now: null } };
-    const replies = [...before, { receipt: {}, calling: paid }];
+    const replies = [...before, { receipt: { total: 9700 }, calling: paid }];
     answer = (body) => (body ? replies.shift() : { calling: { ...own, board: [] } });
     const finish = { action: 'finish', offer: offer.key, end: 0 } as const;
     for (const _ of before) expect(await page.order(finish)).toBe(false);
     expect(await page.order(finish)).toBe(true);
-    await vi.waitFor(() => expect(page.told).toContainEqual(expect.objectContaining({ kind: 'paid', renown })));
+    await vi.waitFor(() => expect(page.told).toHaveLength(1));
+    const gains = page.told[0]!.reward!.gains.map((g) => g.what);
+    expect(gains[0], 'the figure of the receipt').toBe('+97 silver');
+    expect(gains.includes('+5 renown')).toBe(!!renown);
+  });
+
+  /** Hands a paper over, and loses the answer. Then the page is closed. */
+  async function lost(store: SoloStore) {
+    const offer = board()[0]!;
+    const hand = task(offer, { leg: legsOf(offer).length, end: 0 });
+    answer = (body) =>
+      body ? new TypeError('offline') : { calling: { record: emptyRecord, task: { rev: 1, now: hand }, board: [] } };
+    const page = open(true, store, () => 5, 12);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    expect(await page.order({ action: 'finish', offer: offer.key, end: 0 })).toBe(false);
+    expect(page.told).toEqual([]);
+    scope.stop();
+    scope = effectScope();
+    return requests.at(-1)!.body!;
+  }
+  it('online, tells after a reload what a hand-over brought whose answer was lost, and asks for it once', async () => {
+    const store = memoryStore();
+    const sent = await lost(store);
+    const paid = { record: { ...emptyRecord, rev: 1, xp: { trader: 1 } }, task: { rev: 2, now: null }, board: [] };
+    answer = (body) => (body ? { receipt: { total: 9700 } } : { calling: paid });
+    const page = open(true, store, () => 0, 12);
+    page.ship.value = reading(venice.approach, { epoch: 9 });
+    await vi.waitFor(() => expect(page.told).toHaveLength(1));
+    expect(page.told[0]!.reward!.gains.map((g) => g.what)).toEqual([
+      '+97 silver',
+      '+1 experience as trader',
+      '+5 renown',
+    ]);
+    expect(requests.at(-1)!.body, 'the same order, word for word').toEqual(sent);
+    await page.fetchCallings();
+    expect(requests.filter((r) => r.body)).toHaveLength(2);
+  });
+  it('online, tells nothing of a hand-over that never arrived', async () => {
+    const store = memoryStore();
+    await lost(store);
+    answer = (body) =>
+      body
+        ? { code: 'conflict', message: 'That paper is gone.' }
+        : { calling: { record: emptyRecord, task: { rev: 2, now: null }, board: [] } };
+    const page = open(true, store, () => 0, 12);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(requests.at(-1)!.body).toBeDefined());
+    await page.fetchCallings();
+    expect(page.told).toEqual([]);
+    expect(requests.filter((r) => r.body)).toHaveLength(2);
+  });
+  it('online, names no figure for a hand-over that another device of this captain made', async () => {
+    const offer = board()[0]!;
+    const hand = task(offer, { leg: legsOf(offer).length, end: 0 });
+    answer = () => ({ calling: { record: emptyRecord, task: { rev: 1, now: hand }, board: [] } });
+    const page = open(true, memoryStore(), () => 0, 12);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    passNews({ calling: { record: { ...emptyRecord, rev: 1, xp: { trader: 1 } }, task: { rev: 2, now: null } } });
+    await vi.waitFor(() => expect(page.told).toHaveLength(1));
+    expect(page.told[0]!.reward!.gains[0]).toMatchObject({ kind: 'silver', what: 'The pay' });
   });
 
   it('online, sends a lost order again under the same number, and shows the truth after a refusal', async () => {
@@ -851,7 +1028,7 @@ describe('before the words are there', () => {
     for (const { id } of works) {
       const offer = paperOf(id);
       const { store, page, writes } = reload(offer);
-      const goal = game.workPursuit(page.tracked.value!, page.record.value);
+      const goal = game.workPursuit(page.tracked.value!);
       expect([page.stranger.value, goal.title]).toEqual([null, workTitle(offer)]);
       expect(goal.step(reading({ x: 0, z: 0 })).text, id).not.toMatch(/undefined|[{}]/);
       for (const deed of deedsFor(offer)) {

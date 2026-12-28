@@ -7,7 +7,7 @@
       "title": "Fever in Sfax",
       "who": "A captain back from Sfax",
       "ask": "Sfax has fever and no food ships call. He asks you to help.",
-      "brief": "The town flew the yellow flag to warn others. Now every ship stays away, and people are hungry.",
+      "matters": "The town flew the yellow flag to warn others. If everybody heeds it, there will be nobody left to warn.",
       "art": "fever-flag",
       "when": {
         "coasts": [
@@ -79,7 +79,7 @@
       "title": "Your Grain for Sfax",
       "who": "Lalla Mannubiya, the town’s doctor",
       "ask": "She asks for the 40 grain you promised.",
-      "brief": "A rope keeps the town ten paces from your ship. Nobody may cross it.",
+      "matters": "There is bread in Sfax until Thursday. She counted on forty sacks, and told people so.",
       "art": "fever-flag",
       "text": [
         "A rope has been laid on the quay, ten paces from the water, and the town is behind it. Nobody is on your side. The physician, Lalla Mannubiya, asks you to put the sacks down and stand away.",
@@ -89,7 +89,7 @@
         {
           "id": "land",
           "label": "Hand over the 40 grain",
-          "stake": "You keep your word. The town will remember it.",
+          "stake": "You keep your word. There is bread after Thursday.",
           "pays": {
             "goods": {
               "grain": 40
@@ -158,7 +158,7 @@
       "title": "Too Late for Sfax",
       "who": "A letter from the doctor of Sfax",
       "ask": "Your six days are over. Another captain brought barley instead.",
-      "brief": "“We watched for you until the seventh day,” she writes. “We hope you have not drowned.”",
+      "matters": "They stood at the windows for a week because of what you said.",
       "art": "letter",
       "text": [
         "The six days are gone. The letter is short. “We watched for you until the seventh day. Then a Djerban came who had heard nothing about it, and had barley. We trust that you are not drowned. M.”",
@@ -200,11 +200,11 @@
       "pool": true,
       "title": "A Bribe",
       "who": "A gentleman with an envelope",
-      "ask": "He pays you to refuse a widow’s cargo, so that she loses her business.",
-      "brief": "She is in the same tavern, asking each captain in turn. She has not reached you yet.",
+      "ask": "He offers you money to refuse a widow’s cargo, so that she loses her business.",
+      "matters": "It is her husband’s last oil. If it does not sail this week, the house takes her press for the debt.",
       "art": "sealed-offer",
       "text": [
-        "He buys the wine, and it is the good wine. He represents a house that would prefer a certain widow’s cargo to find no ship this week. Not lost, he says, wincing. Late. There is a sealed paper on the table and it is heavy at one end.",
+        "He buys the wine, and it is the good wine. He represents a house that would prefer a certain widow’s cargo to find no ship this week. Not lost, he says, wincing. Late. There is a sealed paper on the table, and he keeps one finger on it.",
         "The widow is at the bar, asking each captain in turn. She has not reached you yet."
       ],
       "choices": [
@@ -236,7 +236,7 @@
         {
           "id": "widow",
           "label": "Help the widow instead",
-          "stake": "You arrange her cargo, and she will pay you later.",
+          "stake": "Her oil sails this week, and she keeps her press.",
           "pays": {
             "hours": 2
           },
@@ -249,7 +249,7 @@
                 "id": "widow-books",
                 "port": "any",
                 "afterH": 36,
-                "task": "Benedetta Sansone wants to settle your account."
+                "task": "Benedetta Sansone is asking for you."
               }
             }
           ]
@@ -283,7 +283,7 @@
       "title": "The Gentleman Is Back",
       "who": "The gentleman who bribed you",
       "ask": "He now wants a list of captains who drink or owe money.",
-      "brief": "He means to ruin them. He is sure that you will do it.",
+      "matters": "These are people you drink with. One word about a debt, and none of them will get a cargo again.",
       "art": "sealed-offer",
       "text": [
         "“We were so pleased,” he says. This time it is a list: which captains are short of money, and which drink. You would know, he says. It is a small thing. There is no paper on the table, because he no longer thinks it needs one."
@@ -329,7 +329,7 @@
         {
           "id": "list",
           "label": "Give him the real names",
-          "stake": "He pays. The captains on the list will suffer.",
+          "stake": "The captains on the list will suffer.",
           "ends": [
             {
               "brief": "Two of them are at the next table. One raises a glass to you.",
@@ -350,10 +350,10 @@
     {
       "id": "widow-books",
       "at": "quay",
-      "title": "The Widow Pays You Back",
+      "title": "The Widow’s Account Book",
       "who": "Benedetta Sansone, now a trader",
-      "ask": "You helped her when others would not. She wants to pay you.",
-      "brief": "Her oil arrived and sold well. She has two rooms, a clerk and a shop sign.",
+      "ask": "You helped her when others would not. She has brought her account book.",
+      "matters": "In spring she asked every captain in a tavern. She has not forgotten which of them looked at the wall.",
       "art": "chart-table",
       "text": [
         "The oil arrived, the oil sold, and Benedetta Sansone now has two rooms, one clerk and a shop sign. She has come to settle. She has drawn up your account to the last soldo, with a column headed “Not Asked For”."
@@ -361,8 +361,8 @@
       "choices": [
         {
           "id": "paid",
-          "label": "Take what she owes you",
-          "stake": "It is a fair sum.",
+          "label": "Let her close the account",
+          "stake": "She does not like to owe anybody. You are even again.",
           "ends": [
             {
               "brief": "You both sign. “Now we may be friends,” she says. “I could not afford it before.”",
@@ -379,12 +379,12 @@
         },
         {
           "id": "sign",
-          "label": "Ask only for the sun on her shop sign",
-          "stake": "No silver. You may wear her sun on your sails.",
+          "label": "Tell her to spend it on her shop",
+          "stake": "She will argue. She has a second room to furnish.",
           "ends": [
             {
-              "brief": "Your sailmaker copies the sun. She sees it from her window when you leave.",
-              "text": "Your sailmaker copies the sun off the board. It comes out with rather more expression than a sun should have. She sees it from her window when you leave, and for once does not write anything down.",
+              "brief": "You may wear the sun from her shop sign instead. She sees it on your sail from her window when you leave.",
+              "text": "She will not hear of nothing. So your sailmaker copies the sun off her board. It comes out with rather more expression than a sun should have. She sees it from her window when you leave, and for once does not write anything down.",
               "standing": 1,
               "ornament": "emblem-sun"
             }
@@ -399,7 +399,7 @@
       "title": "A Boy in the Sail Locker",
       "who": "A glassmaker’s apprentice, aged 15",
       "ask": "He has run away from Murano. He asks you to take him to Marseille.",
-      "brief": "He knows how the famous red glass is made, so Venice does not let him leave. Two officers are searching the ships.",
+      "matters": "If they find him, he goes back behind a locked door for life. Without him his master’s furnace is one pair of hands short.",
       "art": "stowaway",
       "when": {
         "coasts": ["italian-adriatic", "dalmatia"]
@@ -472,18 +472,18 @@
       "at": "quay",
       "title": "The Boy Reaches Marseille",
       "who": "The boy from Murano",
-      "ask": "He is free. To thank you, he offers you the secret of the red glass.",
-      "brief": "A glassmaker by the old port will take him in and ask no questions.",
+      "ask": "He is free. He asks you what to do with the secret of the red glass.",
+      "matters": "The red is the only thing he owns. With it he is a master one day, and without it a boy who sweeps.",
       "art": "stowaway",
       "text": [
         "He has been green since Messina and is still a little green now. There is a glasshouse by the old port whose owner, a Huguenot who became a Catholic with his fingers crossed, will take him without questions.",
-        "He would like to give you something. All he has is the red."
+        "He would like to begin well. All he has is the red."
       ],
       "choices": [
         {
           "id": "keep-secret",
           "label": "Tell him to keep his secret",
-          "stake": "It is his to use. He will not forget it.",
+          "stake": "It is his to use.",
           "ends": [
             {
               "brief": "He nods. In winter a parcel comes: a ship’s lantern of red glass.",
@@ -494,8 +494,8 @@
         },
         {
           "id": "sell-secret",
-          "label": "Take the secret and sell it",
-          "stake": "You are paid well. He loses the one thing he had.",
+          "label": "Sell his secret to a dealer",
+          "stake": "Everybody will make his glass. He loses the one thing he had.",
           "ends": [
             {
               "brief": "Sand, ash and a little gold. A dealer pays you for it. The boy watches you count.",
@@ -514,7 +514,7 @@
       "title": "Too Late for Marseille",
       "who": "The boy from Murano",
       "ask": "The twelve days are over, and his place in Marseille is gone.",
-      "brief": "“It does not matter,” he says. He has learnt to handle a sail by now.",
+      "matters": "He left his home for a place that you promised him. Now he has neither.",
       "art": "stowaway",
       "text": [
         "He has had a birthday in your sail locker. The twelve days were over some time ago and the glasshouse at Marseille has taken on somebody’s nephew. “It does not matter,” he says, in the voice people use.",
@@ -556,7 +556,7 @@
       "title": "Chess by Letter",
       "who": "Sidi Othman, the harbour clerk",
       "ask": "He asks you to carry his next chess move to a friend in Genoa.",
-      "brief": "They have played for nine years and never met. Ships carry the moves, and so far there have been ten.",
+      "matters": "Two old men who should be enemies have one friend each on the other side. It goes by post.",
       "art": "chess",
       "when": {
         "coasts": ["ifriqiya", "barbary", "sicily"]
@@ -588,7 +588,7 @@
         {
           "id": "play",
           "label": "Stay and play a game with him",
-          "stake": "If you win, he gives you a carving.",
+          "stake": "Nobody has sat across from him for years.",
           "pays": {
             "hours": 3
           },
@@ -629,7 +629,7 @@
       "title": "The Letter Reaches Genoa",
       "who": "Bastiano Croce, aged 79",
       "ask": "He reads the move. He is afraid he will not live to finish the game.",
-      "brief": "“Oh, that is good,” he says. “At this speed I shall lose in the year 1731.”",
+      "matters": "There are perhaps thirty moves left in the game, and not thirty ships left in him.",
       "art": "chess",
       "text": [
         "Notary Bastiano Croce breaks the seal standing up, reads the move, and sits down. The board has its own table. There is no dust on it anywhere.",
@@ -655,7 +655,7 @@
         {
           "id": "agree",
           "label": "Suggest that they call it a draw",
-          "stake": "He will not like the idea. He pays you for the letter.",
+          "stake": "He will not like the idea.",
           "ends": [
             {
               "brief": "He looks shocked, then writes a move that will keep the game going for years.",
@@ -674,7 +674,7 @@
       "title": "The Letter You Forgot",
       "who": "A letter in your sea chest",
       "ask": "You promised to bring it to Genoa within 20 days. The time is over.",
-      "brief": "An old man is waiting there beside a chessboard.",
+      "matters": "He is seventy-nine. For him, twenty days were not a small thing to lose.",
       "art": "chess",
       "text": [
         "It was at the bottom of the chest, under your other hat. The twenty days have been over for some time. The seal is a little squashed. Somewhere in Genoa there is a board on its own table, and a man of seventy-nine who dusts it."
@@ -715,7 +715,7 @@
       "title": "One Place on the Ship",
       "who": "A friar and a Muslim merchant",
       "ask": "They free prisoners together. You can carry one man home: whose?",
-      "brief": "Both men have been slaves on the other side for years. The one you leave must wait another year.",
+      "matters": "The one you leave behind goes back to the oar for a year. Men older than thirty rarely last it.",
       "art": "letter",
       "when": {
         "coasts": [
@@ -794,7 +794,7 @@
       "title": "Your Best Sailor Wants to Marry",
       "who": "Tomeu, from your crew",
       "ask": "He has met a baker here called Fiora. He asks to leave your crew.",
-      "brief": "He signed on for another year. The whole crew is listening at the door.",
+      "matters": "He has gone up your mast in every storm for six years. This is the first thing he has asked for.",
       "art": "quay-figure",
       "text": [
         "Tomeu can stand on a yard in half a gale and peel an orange. He has now been standing at your cabin door for some time. There is a baker here called Fiora. He has signed for another year. He thinks he could learn bread.",
@@ -869,7 +869,7 @@
       "title": "The Carpet with a Blue Bird",
       "who": "Gülizar, a weaver",
       "ask": "She asks you to take a wedding carpet to Venice, on time.",
-      "brief": "One small bird flies the wrong way. “They will say it is a mistake,” she says. “Do not let them.”",
+      "matters": "She wove her own bird into another woman’s wedding. If nobody sees why, it was four years for a mistake.",
       "art": "carpet",
       "when": {
         "coasts": ["anatolia", "levant", "greece"],
@@ -922,7 +922,7 @@
       "title": "The Bird in Venice",
       "who": "The buyer’s steward",
       "ask": "He has found the bird. He wants to pay the weaver less.",
-      "brief": "“Ah,” he says, very pleased. “There is a mistake.” The bride is watching.",
+      "matters": "Four years of work hang on what is said in the next minute. Gülizar is not here to say it.",
       "art": "carpet",
       "text": [
         "The steward of the house goes over the carpet on his knees, inch by inch, with a glass. It takes him most of an hour to reach the corner. Then he sits back on his heels. “Ah,” he says, with satisfaction. “There is a mistake.”",
@@ -945,7 +945,7 @@
         {
           "id": "discount",
           "label": "Agree to a lower price",
-          "stake": "Gülizar gets less. The steward pays you a fee.",
+          "stake": "Gülizar gets less for four years of work.",
           "ends": [
             {
               "brief": "You settle at four-fifths. You write to her that they were very pleased. She sees through it.",
@@ -964,7 +964,7 @@
       "title": "Too Late for the Wedding",
       "who": "The carpet, still in your cabin",
       "ask": "The wedding is over. Venice now offers only half the price.",
-      "brief": "Gülizar worked on it for four years.",
+      "matters": "She has bought wool on credit for the next one. Half the price does not even pay for this one.",
       "art": "carpet",
       "text": [
         "The wedding was last week. The house has made do with a Flemish one. They will still take the carpet, their steward writes, at half, since it is now merely a carpet.",
@@ -1007,7 +1007,7 @@
       "title": "The Scale Is Wrong",
       "who": "The market weigher’s apprentice",
       "ask": "The town scale has cheated the farmers. She asks you for help.",
-      "brief": "It has been wrong for eleven years. She found out with a sack of nails.",
+      "matters": "Eleven harvests went over that scale. The farmers have been selling sheep to make up for the damp.",
       "art": "scales",
       "text": [
         "She waits until the weigher has gone to dinner. The big scale, she says, is wrong. It has been wrong for eleven years, always in favour of the ships. That is you. She found it with a sack of nails and a sleepless night.",
@@ -1017,7 +1017,7 @@
         {
           "id": "public",
           "label": "Go with her to the judge",
-          "stake": "The farmers will hear who helped. Prices for ships stay the same.",
+          "stake": "The farmers get what they are owed. Prices for ships stay the same.",
           "pays": {
             "hours": 1
           },
@@ -1058,7 +1058,7 @@
         {
           "id": "silence",
           "label": "Tell her to leave it alone",
-          "stake": "You keep what the false scale gives you. The farmers lose.",
+          "stake": "The scale stays wrong, and the farmers go on losing.",
           "ends": [
             {
               "brief": "“I thought so,” she says. She goes back to the scale and stands beside it.",
@@ -1081,7 +1081,7 @@
       "title": "Thanks from a Town in Trouble",
       "who": "The town council",
       "ask": "The town asked every captain for food during the fever.",
-      "brief": "Food came by sea, from many ships or from one.",
+      "matters": "The sick are fed first. When no ship comes, the rest of the town has nothing to put on the table.",
       "art": "fever-flag",
       "text": [
         "The yellow flag was up and the market was empty. The council wrote to every port and asked for food.",
@@ -1091,7 +1091,7 @@
         {
           "id": "helped",
           "label": "Sell the town what it needs",
-          "stake": "Ordinary sales count. 10 units earn the pennant.",
+          "stake": "Ordinary sales count. The clerk writes down every ship that comes.",
           "ends": [
             {
               "brief": "You brought food during the fever. The town gave you a saffron pennant.",

@@ -63,10 +63,16 @@ async function verifyPath(email: string): Promise<string> {
 /** Game keys in this browser: the island lab's, the account layer's and the solo voyage's. */
 const gameKeys = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aos.') || k.startsWith('maestrale.')));
-/** The same for a signed-in captain, who keeps a copy of the server's log and the first hints already seen. */
+/**
+ * The same for a signed-in captain, who keeps a copy of the server's log, the first hints already seen, the
+ * rewards still to be shown and an order whose answer is missing (docs/client.md, "Captain").
+ */
 const signedInKeys = async (page: Page) =>
   (await gameKeys(page)).filter(
-    (k) => !/^maestrale\.(captain\.log\.server\.v1\.\d+|mediterranean\.first-voyage\.v1)$/.test(k),
+    (k) =>
+      !/^maestrale\.(captain\.(log\.server|rewards|calling\.sent|story\.sent)\.v1\.\d+|mediterranean\.first-voyage\.v1)$/.test(
+        k,
+      ),
   );
 
 const sailing = (page: Page) => page.getByRole('main', { name: 'Mediterranean sailing' });
@@ -327,7 +333,7 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await openStory();
   await expect(choices.first()).toBeDisabled({ timeout: 30_000 });
   answer();
-  await expect(story.getByRole('alert')).toContainText('Your standing may move by less than shown here.');
+  await expect(story.getByRole('alert')).toContainText('Your standing may not move as this page says.');
   await expect(choices.first()).toBeEnabled();
   await page.unroute('**/api/v1/captain/log?*');
   await story.getByRole('button', { name: 'Decide later' }).click();

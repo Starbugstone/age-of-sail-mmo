@@ -1,23 +1,27 @@
 <script setup lang="ts">
 /** One story opened: the engraving, what is said, the choices with their stakes, and what came of it (docs/stories.md). */
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { serving, type Company } from '../company/companyRules';
 import LogInk from '../captainLog/LogInk.vue';
 import LogSketch from '../captainLog/LogSketch.vue';
+import BroughtList from '../quest/BroughtList.vue';
+import ReachSign from '../quest/ReachSign.vue';
+import { reachOfStory, selfWords } from '../quest/reachWords';
 import type { Manifest } from '../markets';
 import { ports } from '../geography';
 import { ornamentById, slots } from './dress';
-import { changes, decided, gift, lateness, outlook, undecided } from './outlook';
+import OrnamentPicture from './OrnamentPicture.vue';
+import { alike as same, brought, decided, follows, gift, lateness, outlook, storyKey, undecided } from './outlook';
 import { sightAt, sightKind, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
 import { arcs, encounterById, type Choice } from './storyData';
-import { allowed, met, type StoryState } from './storyRules';
+import { allowed, endOf, met, type StoryState } from './storyRules';
 import type { Stories, Told } from './useStories';
-import { count as counted, hand, shortOf, whither } from './words';
+import { count as counted, hand, shortOf } from './words';
 
-const props = defineProps<{ stories: Stories; company: Company; kind: 'meet' | 'sight'; id: string }>();
-const emit = defineEmits<{ close: []; course: [to: Vec2]; ship: [] }>();
+const props = defineProps<{ stories: Stories; company: Company; kind: 'meet' | 'sight'; id: string; at: Vec2 }>();
+const emit = defineEmits<{ close: []; course: [to: Vec2]; ship: []; shown: [reward: string] }>();
 const dialog = ref<HTMLDialogElement>();
 const purse = shallowRef<Manifest>();
 const told = shallowRef<Told>();
@@ -56,15 +60,26 @@ const options = computed(() => {
   if (!encounter || !state) return [];
   return encounter.choices.map((choice) => ({
     choice,
-    ...outlook(choice, state, props.stories.others.value),
+    ...outlook(choice, state, props.stories.others.value, props.at),
     hand: hand(choice, props.company),
     bar: bar(choice),
   }));
 });
 /** Said once above the choices when they come to the same, so that nobody looks for a difference. */
-const alike = computed(
-  () => new Set(options.value.map((o) => JSON.stringify([o.pays, o.gets, o.next, o.falls, o.quietH]))).size === 1,
+const alike = computed(() => {
+  const state = props.stories.state.value;
+  return !!encounter && !!state && same(encounter.choices, state, props.stories.others.value);
+});
+/** What the captain did in the earlier parts of a long tale, and what came of it. */
+const past = computed(() =>
+  (props.stories.state.value?.done ?? []).flatMap((row) => {
+    const past = arc && row[0] !== props.id ? encounterById.get(row[0]) : undefined;
+    const known = past?.arc === arc?.id ? endOf(row) : undefined;
+    return past && known ? [{ id: row[0], part: past.step, title: past.title, brief: known.end.brief }] : [];
+  }),
 );
+/** On a phone the rest of the account waits for a tap. */
+const opened = ref(false);
 /** Whether there is nothing left to decide here. */
 const settled = computed(() => {
   const state = props.stories.state.value;
@@ -77,8 +92,15 @@ const wait = computed(() => {
 const result = computed(() => {
   const t = told.value;
   const port = props.stories.state.value?.done.find((d) => d[0] === encounter?.id)?.[4];
-  return t && chosen.value && end.value ? changes(t, chosen.value, end.value, port ?? '') : [];
+  return t && chosen.value && end.value
+    ? brought(t, chosen.value, end.value, port ?? '', ornament.value?.id).filter(
+        (g) => !ornament.value || g.kind !== 'ornament',
+      )
+    : [];
 });
+const gains = computed(() => result.value.filter((g) => !g.loss));
+const losses = computed(() => result.value.filter((g) => g.loss));
+const quietH = computed(() => chosen.value?.pays?.hours ?? 0);
 /** Why a choice cannot be taken now, in words. */
 function bar(choice: Choice) {
   const state = props.stories.state.value!;
@@ -98,11 +120,36 @@ async function run(act: () => Promise<void>) {
     pending.value = false;
   }
 }
+let stopWaiting = () => {};
+/** A tab in the background has shown nothing yet. */
+function onceInSight(act: () => void) {
+  const look = () => {
+    if (document.hidden) return;
+    stopWaiting();
+    act();
+  };
+  stopWaiting = () => document.removeEventListener('visibilitychange', look);
+  document.addEventListener('visibilitychange', look);
+  look();
+}
+onBeforeUnmount(() => stopWaiting());
 const count = () => props.stories.means().then((m) => void (purse.value = m));
 const take = (choice: Choice) =>
   run(async () => {
     before.value = props.stories.state.value;
-    told.value = await props.stories.choose(props.id, choice.id);
+    const answer = await props.stories.choose(props.id, choice.id);
+    const written = () => props.stories.state.value?.done.find((d) => d[0] === props.id);
+    // This page had an old state of the stories, which says too little of what the choice brought.
+    if (!written()) await props.stories.renew();
+    // Closed while the answer was on its way: it is told as other news is.
+    if (!dialog.value?.open) return void props.stories.announce(answer).catch(() => undefined);
+    const row = written();
+    if (!row) throw Error('Your choice is made. What came of it is told once the shore can be reached.');
+    told.value = answer;
+    onceInSight(() => {
+      emit('shown', storyKey(row));
+      props.stories.acknowledge(props.id);
+    });
     await nextTick();
     dialog.value?.scrollTo({ top: 0 });
     dialog.value?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
@@ -129,7 +176,7 @@ onMounted(() => {
     // The preview counts the choices of the fleet's other captains, so nothing is chosen on an old one.
     void run(async () => {
       if (!(await props.stories.renew()))
-        failure.value = 'The latest news did not reach the ship. Your standing may move by less than shown here.';
+        failure.value = 'The latest news did not reach the ship. Your standing may not move as this page says.';
     });
     void count().catch(() => undefined);
   }
@@ -140,7 +187,7 @@ onMounted(() => {
   <dialog
     ref="dialog"
     class="scene m-paper"
-    :class="{ sighted: !!sight }"
+    :class="{ sighted: !!sight, over: !!told }"
     aria-labelledby="story-title"
     data-testid="story"
     @close="emit('close')"
@@ -154,7 +201,7 @@ onMounted(() => {
     </figure>
     <template v-if="encounter">
       <header>
-        <p class="kicker">Personal story</p>
+        <p class="kicker"><ReachSign :reach="reachOfStory(encounter)" /></p>
         <h2 id="story-title">{{ encounter.title }}</h2>
         <p class="who">{{ encounter.who }}</p>
         <p v-if="arc" class="who">{{ arc.title }}, part {{ encounter.step }} of {{ arc.steps }}</p>
@@ -162,11 +209,27 @@ onMounted(() => {
       <div class="leaf">
         <template v-if="!told">
           <p class="ask">{{ encounter.ask }}</p>
-          <p>{{ encounter.brief }}</p>
-          <p v-if="alike && options.length > 1" class="alike">Both choices bring the same. Choose what suits you.</p>
+          <section v-if="past.length" class="past" aria-label="The story so far">
+            <h4>The story so far</h4>
+            <ol>
+              <li v-for="p in past" :key="p.id">
+                <b>{{ p.title }}.</b> {{ p.brief }}
+              </li>
+            </ol>
+          </section>
+          <div class="account" :class="{ opened }" data-testid="story-account">
+            <p v-for="(words, i) in encounter.text" :key="i" class="words">{{ words }}</p>
+            <button v-if="encounter.text.length > 1" type="button" class="more" @click="opened = true">
+              Read the rest
+            </button>
+          </div>
+          <p class="stakes"><b>What is at stake</b> {{ encounter.matters }}</p>
+          <p v-if="alike && options.length > 1" class="alike">
+            For you it comes to the same. Choose what suits the story.
+          </p>
           <ul class="choices" aria-label="What do you do?">
             <li
-              v-for="{ choice, pays, gets, next: later, falls, quietH, hand: who, bar: why } in options"
+              v-for="{ choice, pays, risks, likes, later, unsure, quietH: quiet, hand: who, bar: why } in options"
               :key="choice.id"
             >
               <button
@@ -180,25 +243,18 @@ onMounted(() => {
                 <span>{{ choice.stake }}</span>
                 <span class="terms">
                   <span
-                    ><i>You pay</i> <b v-for="cost in pays" :key="cost">{{ cost }}</b><template v-if="!pays.length"
+                    ><i>It costs</i> <b v-for="cost in pays" :key="cost">{{ cost }}</b><template v-if="!pays.length"
                       >nothing</template
                     ></span
                   >
-                  <span v-if="gets.length || (!later.length && !falls.length)"
-                    ><i>It brings</i> <b v-for="gain in gets" :key="gain">{{ gain }}</b><template v-if="!gets.length"
-                      >nothing</template
+                  <span v-if="unsure"
+                    ><i>Outcome</i> uncertain<template v-if="risks.length"
+                      >. If it goes badly: <b v-for="risk in risks" :key="risk">{{ risk }}</b></template
                     ></span
                   >
+                  <span v-if="likes"><i>Standing</i> {{ likes }}</span>
                   <span v-for="step in later" :key="step"><i>Later</i> {{ step }}</span>
-                  <span v-for="(fall, i) in falls" :key="i"
-                    ><i>{{ fall.chance }}% chance</i> <b v-for="gain in fall.gets" :key="gain">{{ gain }}</b><template
-                      v-if="fall.next.length"
-                      >{{ fall.gets.length ? '. ' : '' }}Later: {{ fall.next[0] }}</template
-                    ><template v-else-if="!fall.gets.length">{{
-                      gets.length ? 'nothing more' : 'nothing'
-                    }}</template></span
-                  >
-                  <span v-if="quietH"><i>Then</i> the next story waits {{ counted(quietH, 'real hour') }}</span>
+                  <span v-if="quiet"><i>Then</i> the next story waits {{ counted(quiet, 'real hour') }}</span>
                 </span>
                 <em v-if="why" class="bar">{{ why }}</em>
                 <em v-else-if="who" class="crew">{{ who }}</em>
@@ -209,33 +265,40 @@ onMounted(() => {
         <template v-else-if="end">
           <h3 tabindex="-1">{{ chosen?.label }}</h3>
           <p class="ask">{{ end.brief }}</p>
-          <h4>What changed</h4>
-          <ul class="changes" data-testid="story-changes">
-            <li v-for="change in result" :key="change.what">
-              <b>{{ change.what }}</b> <span>{{ change.where }}</span>
-            </li>
-            <li v-if="!result.length && !ornament"><b>Nothing</b> <span>You lost nothing and gained nothing.</span></li>
-          </ul>
-          <div v-if="ornament" class="gift">
-            <p><b>For your ship</b> {{ ornament.title }} · {{ slots.find((s) => s.id === ornament!.slot)?.name }}</p>
-            <button type="button" class="gold" @click="fit">See it on the ship</button>
+          <div class="reward" data-testid="story-changes">
+            <h4>What it brought you</h4>
+            <BroughtList v-if="gains.length" :gains="gains" />
+            <div v-if="ornament" class="gift">
+              <OrnamentPicture :ornament="ornament" />
+              <p>
+                <b>{{ ornament.title }}</b> For your ship · {{ slots.find((s) => s.id === ornament!.slot)?.name }}
+              </p>
+              <button type="button" class="gold" @click="fit">See it on the ship</button>
+            </div>
+            <p v-if="!gains.length && !ornament">Nothing that you can hold.</p>
+            <template v-if="losses.length">
+              <h4>What it cost you</h4>
+              <BroughtList :gains="losses" />
+            </template>
           </div>
           <h4>What comes next</h4>
-          <div v-if="next" class="promise">
-            <p>{{ end.then!.task }} {{ whither(next, stories.now()) }}.</p>
-            <p v-if="end.then!.late">{{ lateness(end.then!) }}</p>
-            <button v-if="nextAt" type="button" class="gold" @click="sail(nextAt)">Set course</button>
+          <div class="promise">
+            <p>{{ follows(id, end, stories.state.value, stories.now()) }}</p>
+            <p v-if="next && end.then!.late">{{ lateness(end.then!) }}</p>
+            <button v-if="next && nextAt" type="button" class="gold" @click="sail(nextAt)">Set course</button>
           </div>
-          <p v-else>This story is over.</p>
+          <p v-if="quietH" class="quiet">
+            No other story comes for {{ counted(quietH, 'real hour') }}. You can sail and trade as usual.
+          </p>
+          <details :key="'end'" class="full">
+            <summary>Read the full account</summary>
+            <p class="words">{{ end.text }}</p>
+          </details>
         </template>
-        <details v-if="told ? end : encounter.text.length" :key="told ? 'end' : 'start'" class="full">
-          <summary>Read the full account</summary>
-          <p v-for="(words, i) in told ? [end!.text] : encounter.text" :key="i" class="words">{{ words }}</p>
-        </details>
         <p v-if="failure" role="alert" class="failure">{{ failure }}</p>
       </div>
       <aside>
-        <p><b>Whom it touches</b> Only you. No town and no other player is affected.</p>
+        <p><b>How far it reaches</b> {{ selfWords }}</p>
         <p v-if="wait"><b>If you decide later</b> {{ wait }}</p>
         <p v-else-if="told">
           <b>Where to find it</b> The Stories page of your log keeps what you chose and what it brought.
@@ -250,8 +313,11 @@ onMounted(() => {
       <div class="leaf">
         <p v-if="seen" class="words">{{ sight.text }}</p>
         <p v-else-if="pending" role="status">The boat goes in for a look…</p>
-        <div v-if="ornament" class="gift">
-          <p><b>For your ship</b> {{ ornament.title }} · {{ slots.find((s) => s.id === ornament!.slot)?.name }}</p>
+        <div v-if="ornament" class="gift reward">
+          <OrnamentPicture :ornament="ornament" />
+          <p>
+            <b>{{ ornament.title }}</b> For your ship · {{ slots.find((s) => s.id === ornament!.slot)?.name }}
+          </p>
           <button type="button" class="gold" @click="fit">See it on the ship</button>
         </div>
         <p v-if="failure" role="alert" class="failure">

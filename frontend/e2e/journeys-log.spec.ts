@@ -28,6 +28,7 @@ for (const { name, use } of views)
       const book = page.getByTestId('captain-log');
       await expect(book.getByRole('heading', { name: 'Deckhand' })).toBeVisible();
       await expect(book.locator('[data-goal="first-sail"]')).toContainText('On the tracker');
+      await expect(book.locator('[data-goal="first-sail"]')).not.toContainText('renown');
       // Dark ink on paper, whatever a phone's shared window style says.
       await expect(book.locator('[data-goal="first-sail"]')).toHaveCSS('color', 'rgb(42, 28, 16)');
       await book.getByRole('tab', { name: 'Discoveries' }).click();
@@ -38,6 +39,7 @@ for (const { name, use } of views)
       await press(/^(Raise sail|\+ W)$/);
       await press(/^(Raise sail|\+ W)$/);
       await expect(page.getByTestId('log-moment')).toContainText('Slip the Moorings', { timeout: 180_000 });
+      await expect(page.getByTestId('log-moment')).toContainText(/\+\d+ renown/);
       await expect(tracker).toContainText('A Rope Ashore');
 
       // The same browser opens the same log.
@@ -217,9 +219,11 @@ test.describe('a phone held sideways', () => {
         }
         hail.remove();
 
-        // The game takes the goal away while a pirate waits for an answer.
+        // The game takes the goal and the log's news away while a pirate waits for an answer.
         const kept = [...slot.childNodes];
         slot.replaceChildren();
+        const news = document.querySelector<HTMLElement>('[data-testid=log-moment]:popover-open');
+        news?.hidePopover();
         const toll = put('section', '');
         toll.className = 'plaque hail toll';
         toll.ariaLabel = 'Pirate toll';
@@ -244,6 +248,7 @@ test.describe('a phone held sideways', () => {
         for (const order of seen('.quick-action')) check(order, signals, 'toll beside two');
         group?.replaceChildren(...all);
         toll.remove();
+        news?.showPopover();
         slot.replaceChildren(...kept);
         return found;
       });

@@ -23,16 +23,19 @@ Then come 36 quiet hours.
 
 ## What a captain reads
 
-All words come from [`crisisWords.ts`](../frontend/apps/ocean-lab/src/atlas/crisis/crisisWords.ts), and every number in them from the rules, so a page cannot promise something else. The four stages have four signs of different shape: a triangle, a diamond with a cross, a sun with a tick, and a broken ring.
+All words come from [`crisisWords.ts`](../frontend/apps/ocean-lab/src/atlas/crisis/crisisWords.ts) and, for the slip and **Details**, [`crisisStory.ts`](../frontend/apps/ocean-lab/src/atlas/crisis/crisisStory.ts), which loads later. Every number in them comes from the rules, so a page cannot promise something else. The four stages have four signs of different shape: a triangle, a diamond with a cross, a sun with a tick, and a broken ring.
 
 | Where | What |
 | --- | --- |
 | Anywhere at sea | A ribbon of a few seconds, once for each new stage. A solo voyage remembers that over a reload; online it lasts as long as the page, since nothing of a captain is kept in the browser. Under the chart, a market, another window or a fight, and while the page is in the background, it waits, and counts as told only once it is shown. It is dropped if the crisis ends or moves on meanwhile, or if another tab of the solo voyage has told it. A new captain hears of far towns after a first profit; until then only when they come to the town. |
 | Chart | A mark on the town that is always drawn, or a pointer at the edge towards it. It opens the town's card. |
 | Within 9 km, on the quay, in the town's market, on its chart card | A paper slip with one line and **Details** |
-| **Details** | What all captains brought, what is still needed, the time left, the fleet's own part, what happens either way, and what staying away costs. Once the goal is reached the clock counts to the relief. |
+| **Details** | [How far it reaches](quest-presence.md#how-far-it-reaches), how it came to this and what is at stake, what all captains brought, what is still needed, the time left, the fleet's own part, what happens either way, and what staying away costs. Once the goal is reached the clock counts to the relief. |
+| After the sale that passes 10 units | A sheet with the saffron pennant, where to find it, and that sales still count |
 
-Nothing opens by itself, and there is no text from one player to another.
+Before that sale the page says that the council writes down each fleet that brings 10 units, not what it gives. The prices of the outbreak are trade and stay in sight.
+
+No page opens by itself, and there is no text from one player to another.
 
 ## At sea and ashore
 

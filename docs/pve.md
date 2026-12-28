@@ -131,7 +131,7 @@ Two fixtures keep the page and the server in agreement: [where and when he hunts
 
 ## Online Kraken hunt
 
-Two Kraken are always at sea. Open **M**: a mark over each gives his hunting ground, how long he stays, capacity and prize. The sign in the chart's header shows the one nearest to the ship, and pressing it again goes on to the other. Taverns within 220 km also carry the news.
+Two Kraken are always at sea. Open **M**: a mark over each gives his hunting ground, how long he stays, the capacity, [how far the hunt reaches](quest-presence.md#how-far-it-reaches) and why anybody goes. That a victory pays is said, not how much. The settled share stands on [a sheet after the fight](quest-presence.md#the-reward). The sign in the chart's header shows the one nearest to the ship, and pressing it again goes on to the other. Taverns within 220 km also carry the news.
 
 The [schedule](../backend/src/Kraken/Schedule.php) gives each Kraken his own waters. The first alternates between the Northern Adriatic and the Gulf of Lion, the second between the Ionian and the Cretan Sea. A stay lasts four hours, and the two move two hours apart, so somewhere on the chart one always has at least two hours left. The [defaults](../shared/data/pve/kraken-online.json) hold these numbers and the server event seed decides which waters come first.
 

@@ -151,7 +151,7 @@ const laterTexts: Record<string, { file: string; rows: string; field: string; un
 const sharedData = normalizePath(fileURLToPath(new URL('../../../shared/data/', import.meta.url)));
 type Row = { id: string } & Record<string, unknown>;
 /** Takes those texts out of the shared data, with the notes and sources that are for whoever edits it. */
-const lightData: Plugin = {
+export const lightData: Plugin = {
   name: 'light-data',
   enforce: 'pre',
   resolveId: (id) => (id in laterTexts ? '\0' + id : undefined),

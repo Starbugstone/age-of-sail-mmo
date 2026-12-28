@@ -94,7 +94,8 @@ test('a solo captain finds both Kraken on the chart, sails in, fires, reloads an
   await expect(sign).toContainText('Northern Adriatic', wait);
   await sign.click();
   await expect(chart).toContainText('to start the hunt.');
-  await expect(chart).toContainText('120 silver for beating him.');
+  await expect(chart.getByTestId('hunt-reach')).toContainText('A personal matter');
+  await expect(chart.getByTestId('hunt-reach')).not.toContainText(/\d/);
   await expect(chart).not.toContainText('while online');
   await expect(chart.locator('.hunt-mark')).toHaveCount(1);
   await page.screenshot({ path: 'lab-captures/solo-kraken/chart-ground.png' });
@@ -161,15 +162,17 @@ test('a solo captain finds both Kraken on the chart, sails in, fires, reloads an
   await expect(status).toContainText('Kraken 3%', wait);
   await shoot(page).catch(async (error: unknown) => {
     // The winning ball can land before the helm shows the shot.
-    if (!(await page.getByTestId('kraken-result').isVisible())) throw error;
+    if (!(await page.getByTestId('log-moment').isVisible())) throw error;
   });
-  const result = page.getByTestId('kraken-result');
-  await expect(result).toContainText('Your share is 120 silver', wait);
+  const result = page.getByTestId('log-moment').filter({ hasText: 'The Kraken is beaten' });
+  await expect(result).toContainText('+120 silver', wait);
   const paid = await saved(page);
   expect(paid.purse).toBe(17000);
   expect(paid.kraken!.hunt).toBeUndefined();
   await expect(page.getByTestId('hud-purse')).toHaveText('170.00');
   await page.screenshot({ path: 'lab-captures/solo-kraken/victory.png' });
+
+  await result.getByRole('button', { name: 'Well done' }).click();
 
   // Inside the ring still, but he is resting: no fight, no second prize, one mark on the chart.
   await page.reload();

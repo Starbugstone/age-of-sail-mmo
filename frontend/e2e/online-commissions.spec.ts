@@ -33,7 +33,6 @@ test(
     await book.getByRole('button', { name: 'Carry the order back yourself' }).click();
     const over = book.getByTestId('hand-over');
     await expect(over).toBeVisible({ timeout: 30_000 });
-    const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
     await expect(purse).toHaveText('300.00');
 
     // The errand is handed over on the server and two answers are lost, in the log and then on the quay. Then the session
@@ -71,7 +70,13 @@ test(
     await ended.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(ended).toHaveCount(0);
     await call.getByRole('button', { name: 'Try again' }).click({ timeout: 60_000 });
+    // The figure is the one of the receipt, and it is told once for four orders.
+    const moment = page.getByTestId('log-moment').filter({ hasText: 'Mission accomplished' });
+    await expect(moment).toContainText(/\+[\d.]+ silver/, { timeout: 60_000 });
+    const pay = Number(/\+([\d.]+) silver/.exec((await moment.textContent())!)![1]);
     await expect(purse).toHaveText((300 + pay).toFixed(2), { timeout: 60_000 });
+    await moment.getByRole('button', { name: 'Well done' }).click();
+    await expect(moment).toHaveCount(0);
     expect(orders).toEqual([orders[0], orders[0], orders[0], orders[0]]);
     await expect(call).toContainText('A trait to choose');
     await call.getByRole('button', { name: 'Choose' }).click();

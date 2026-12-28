@@ -9,6 +9,8 @@ import { ports } from '../geography';
 import { portRange } from '../portSearch';
 import { regionName, regionOf } from '../regionalEvents';
 import type { Reading } from '../sailing';
+import ReachSign from '../quest/ReachSign.vue';
+import { reachOfStory, eachWords } from '../quest/reachWords';
 import { ornamentById } from './dress';
 import { sightAt, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
@@ -27,7 +29,12 @@ const at = (t: Thread) => (t.place ? sightAt(t.place) : t.port ? harbours.get(t.
 const promises = computed(() =>
   props.state.threads
     .filter((t) => t.until === null || t.until > props.ship.utcMs || encounterById.has(t.missed ?? ''))
-    .map((thread) => ({ thread, task: promised(props.state, thread.id)?.task ?? '', at: at(thread) })),
+    .map((thread) => ({
+      thread,
+      page: encounterById.get(thread.id),
+      task: promised(props.state, thread.id)?.task ?? '',
+      at: at(thread),
+    })),
 );
 function tale(arc: Arc) {
   const steps = props.state.done.filter(([id]) => encounterById.get(id)?.arc === arc.id);
@@ -60,8 +67,9 @@ const told = computed(() => deeds(props.state, props.others));
       <ul class="promises">
         <li v-for="p in promises" :key="p.thread.id">
           <span
-            ><strong>{{ p.task }}</strong> <small>{{ whither(p.thread, ship.utcMs) }}</small></span
-          >
+            ><strong>{{ p.task }}</strong> <small>{{ whither(p.thread, ship.utcMs) }}</small>
+            <ReachSign v-if="p.page" :reach="reachOfStory(p.page)"
+          /></span>
           <button
             v-if="p.at && off(p.at) > 500"
             type="button"
@@ -84,11 +92,12 @@ const told = computed(() => deeds(props.state, props.others));
       </details>
     </template>
     <h4>The long tales</h4>
-    <p class="line">Three stories of five parts each. They are yours alone and change no town.</p>
+    <p class="line">Three stories of five parts each. {{ eachWords }}</p>
     <ul class="tales">
       <li v-for="t in tales" :key="t.arc.id" :data-arc="t.arc.id">
         <StoryArt :name="encounterById.get(t.last?.[0] ?? t.arc.start)!.art" />
         <strong>{{ t.arc.title }}</strong>
+        <ReachSign :reach="reachOfStory(encounterById.get(t.arc.start)!)" />
         <template v-if="t.end"
           ><small>Told to its end · {{ dateline({ at: t.end[3], near: t.end[4] }) }}</small>
           <p class="line">{{ endOf(t.end)?.end.brief }}</p></template
@@ -106,13 +115,16 @@ const told = computed(() => deeds(props.state, props.others));
       </li>
     </ul>
     <h4>Coasts worth knowing</h4>
-    <p class="line">Heave to off a named place, or lie at a great port, and look around.</p>
+    <p class="line">
+      Heave to off a named place, or lie at a great port, and look around. Whoever knows a whole coast brings something
+      home from it.
+    </p>
     <details v-for="c in coasts" :key="c.id" :open="c.id === here" :data-coast="c.id">
       <summary>
         <strong>{{ regionName(c.id) }}</strong>
         <small
-          ><b>{{ c.seen.length }}</b> of {{ c.of }} · {{ c.seen.length === c.of ? 'Yours' : 'For' }}:
-          {{ c.gift.title }}</small
+          ><b>{{ c.seen.length }}</b> of {{ c.of }}
+          {{ c.seen.length === c.of ? '· Yours: ' + c.gift.title : '' }}</small
         >
       </summary>
       <p v-if="c.seen.length === c.of" class="line whole">{{ c.set.title }}. {{ c.set.words }}</p>

@@ -62,6 +62,22 @@ it('shares one limit between the file and the scene', async () => {
   expect(veil.drawn.value).toBe(false);
 });
 
+it('takes a town that came while the page was frozen', async () => {
+  motion(false);
+  const veil = useVeil();
+  const [change, failed] = [vi.fn(), vi.fn()];
+  let come!: () => void;
+  void veil.across(change, new Promise<void>((resolve) => (come = resolve))).catch(failed);
+  // After a long task every timer that was due runs first, and only then what the network brought.
+  vi.advanceTimersByTime(9500);
+  await vi.advanceTimersByTimeAsync(0);
+  come();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(failed).not.toHaveBeenCalled();
+  expect(change).toHaveBeenCalledOnce();
+  expect(veil.drawn.value).toBe(false);
+});
+
 it('lifts at once when the file fails', async () => {
   motion(false);
   const veil = useVeil();

@@ -6,6 +6,8 @@ import { UiIcon } from '@aos/ui';
 import { cargoPlanKey } from '../cargoPlan';
 import { portRange } from '../portSearch';
 import type { Bearings } from './logGuide';
+import ReachSign from '../quest/ReachSign.vue';
+import { reachName } from '../quest/reach';
 import type { Pursuit } from './pursuit';
 import { useStep } from './useStep';
 
@@ -42,10 +44,10 @@ function act() {
     <button
       type="button"
       class="next"
-      :aria-label="pursuit.title + '. ' + step.text + (offer ? ' Set course.' : '')"
+      :aria-label="pursuit.title + '. ' + reachName[pursuit.reach] + '. ' + step.text + (offer ? ' Set course.' : '')"
       @click="act"
     >
-      <strong>{{ pursuit.title }}</strong>
+      <strong>{{ pursuit.title }} <ReachSign :reach="pursuit.reach" short class="far" /></strong>
       <span class="say">{{ step.text }}</span>
       <span v-if="place" class="away"><UiIcon v-if="offer" name="chart" />{{ portRange(place.range) }}</span>
     </button>
@@ -55,6 +57,7 @@ function act() {
       <small>{{ pursuit.kicker }}</small>
       <kbd class="m-key" aria-hidden="true">L</kbd>
       <strong>{{ pursuit.title }}</strong>
+      <ReachSign :reach="pursuit.reach" class="far" />
     </button>
     <span v-if="pursuit.share !== undefined" class="bar" aria-hidden="true"
       ><span :style="{ width: pursuit.share * 100 + '%' }"></span

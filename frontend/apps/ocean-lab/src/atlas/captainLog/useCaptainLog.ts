@@ -4,8 +4,9 @@ import { nearestPort } from '../geography';
 import { read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
-import { keepNote, savedElsewhere, type SoloStore } from '../soloStore';
+import { keepNote, memoryStore, savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
+import { rewardNotes } from '../quest/rewards';
 import { useRereads } from '../useRereads';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
@@ -58,7 +59,12 @@ export function useCaptainLog(o: {
   const log = shallowRef<LogState>(o.online ? known.log : readSoloLog(o.store));
   const loaded = ref(!o.online);
   const failure = ref('');
-  const news = shallowRef<readonly Moment[]>([]);
+  const rewards = rewardNotes(o.online && !o.captain ? memoryStore() : o.settings, o.captain);
+  /** The reward on the screen here. */
+  let showing = '';
+  /** What to tell, the oldest first. It begins with the rewards that a page closed on. */
+  const news = shallowRef<readonly Moment[]>(rewards.read().waiting);
+  const kept = shallowRef(rewards.read().kept);
   const goalKey = chosenKey(o.online ? o.captain : null);
   const chosen = ref(o.settings.getItem(goalKey) ?? o.settings.getItem(sharedKey));
   const goal = computed(() => trackedGoal(log.value, o.online, chosen.value));
@@ -72,8 +78,13 @@ export function useCaptainLog(o: {
   let lookedAt = 0;
 
   function tell(next: LogState, fresh: readonly LogEntry[]) {
-    if (fresh.length) news.value = [...news.value, ...moments(next, fresh)];
+    if (fresh.length) announce(moments(next, fresh, trackedGoal(next, o.online, chosen.value)?.title));
     log.value = next;
+  }
+  function announce(more: readonly Moment[]) {
+    const fresh = rewards.add(more, o.ship.value?.utcMs ?? Date.now(), news.value);
+    if (fresh.length) news.value = [...news.value, ...fresh];
+    if (fresh.some((m) => m.keep)) kept.value = rewards.read().kept;
   }
   function keep(next: ServerLog, fresh: readonly LogEntry[]) {
     if (next.version !== known.version && o.captain) cacheLog(o.settings, o.captain, next);
@@ -149,16 +160,21 @@ export function useCaptainLog(o: {
   const stop = onDeed((store, next, fresh) => {
     if (!o.online && store === o.store) tell(next, fresh);
   });
-  // The same solo voyage in another tab.
+  // The same captain in another tab: what it has shown is not shown again here.
   const saved = (e: StorageEvent) => {
-    if (savedElsewhere(e, soloLogKey)) log.value = readSoloLog(o.store);
+    if (e.key === rewards.key) {
+      const now = rewards.read();
+      kept.value = now.kept;
+      news.value = news.value.filter(({ reward: r }) => !r || r.key === showing || !now.told.includes(r.key));
+    }
+    if (!o.online && savedElsewhere(e, soloLogKey)) log.value = readSoloLog(o.store);
   };
   if (o.online) readNews('log', answered);
-  else window.addEventListener('storage', saved);
+  window.addEventListener('storage', saved);
   onScopeDispose(() => {
     stop();
     if (o.online) readNews('log', undefined);
-    else window.removeEventListener('storage', saved);
+    window.removeEventListener('storage', saved);
   });
 
   return {
@@ -175,11 +191,26 @@ export function useCaptainLog(o: {
       return wanted;
     },
     /** News from elsewhere waits its turn with the log's own. */
-    tell: (more: readonly Moment[]) => (news.value = [...news.value, ...more]),
+    tell: announce,
+    /** The first news is on the screen, or a page has shown this reward itself. */
+    shown(reward = news.value[0]?.reward?.key) {
+      if (!reward) return;
+      // A page that shows its own takes nothing off the screen.
+      if (reward === news.value[0]?.reward?.key) showing = reward;
+      rewards.shown(reward);
+    },
+    wasShown: (reward: string) => rewards.read().told.includes(reward),
+    /** What finished commissions and hunts brought, the newest first. */
+    kept,
     /** The renown for a first commission of this patron. */
     firstWork: (id: string) =>
       loaded.value && !has(log.value, 'patron', id) ? entryRenown({ kind: 'patron', id }) : 0,
-    told: () => (news.value = news.value.slice(1)),
+    /** Put away, or its time is over. */
+    told() {
+      const [first, ...rest] = news.value;
+      if (first?.reward) rewards.shown(first.reward.key);
+      news.value = rest;
+    },
     choose(id: string) {
       chosen.value = id;
       keepNote(o.settings, goalKey, id);

@@ -13,7 +13,7 @@ import { FIXED_STEP_SEC } from '@aos/sailing-model';
 import type { Town } from './chart';
 import { nextLeg, workTitle } from './calling/callingGuide';
 import { legsOf, rates, workById, type Task } from './calling/callingRules';
-import { terms } from './calling/callingTerms';
+import { bring } from './calling/callingTerms';
 import { readSoloCalling } from './calling/soloCalling';
 import { useCallings } from './calling/useCallings';
 import { soloCallingKey } from './company/traits';
@@ -398,6 +398,10 @@ describe('a saved story with one wrong value', () => {
           useStories({
             online: false,
             store,
+            captain: null,
+            settings: memoryStore(),
+            reading: () => undefined,
+            tell: () => {},
             ship,
             docked,
             busy: () => false,
@@ -405,6 +409,7 @@ describe('a saved story with one wrong value', () => {
             refetch: () => Promise.resolve(true),
             cargo: () => {},
             standing: () => {},
+            fleet: () => 0,
           }),
         )!;
         await look(noon);
@@ -495,7 +500,7 @@ describe('saved callings with one wrong value', () => {
         )!;
         const hand = page.task.value.now;
         const words: unknown[] = [page.quay.value, page.note.value, page.title.value, page.wanted()];
-        if (hand) words.push(workTitle(hand), terms(hand, page.record.value), nextLeg(hand, page.record.value, ship));
+        if (hand) words.push(workTitle(hand), bring(hand), nextLeg(hand, ship));
         if (/undefined|NaN/.test(JSON.stringify(words))) wrongs.push(what + ': has no words');
 
         const finish = { action: 'finish', offer: now.key, end: home(now.work) } as const;

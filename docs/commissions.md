@@ -33,12 +33,16 @@ There are fifteen patrons and twenty-one works, all written by hand. [`works.jso
 | --- | --- |
 | `title` | On the board, the tracker and the chart |
 | `ask` | On the board: what to do, in one line |
-| `brief` | Once taken: why, and who keeps what |
+| `brief` | On the board: why, and who keeps what |
+| `before` | On the board, behind **What happened before**, and on the paper in hand: how it came to this. At most 320 characters. |
+| `matters` | **What is at stake** for the people in it. At most 140 characters. |
 | `legs` | One or two of `sell`, `call`, `near`, `sight`, `catch`, `hail` |
 | `turn` | What the captain finds out before the end |
 | `ends` | Two ends. In `works.json`: the port (`to`), the pay in percent, a `friend`, someone it `crosses`, and another `calling` if the experience goes there. In `tales.json`, in the same order: the `name`, what is at `stake` and what happened once it is `done` |
 
-As [on a story page](stories.md#what-a-page-says), costs and gains are worked out from the rules and never written into a text. Before choosing, a captain reads for each end the silver, the port with its distance, the experience, who becomes a friend and who is let down. The first commission for a patron also brings [5 renown](captains-log.md), which stands there and on the slip of the payment. A patron who is a friend pays 10% more next time and one who was crossed 10% less. Neither closes a door: every patron still offers work.
+As [on a story page](stories.md#what-a-page-says), costs and gains are worked out from the rules and never written into a text. No text names a gain, and neither does the page before the payment: the board says that the patron pays, not how much. Before choosing, a captain reads for each end the port with its distance, what is at stake and who is let down. The page never says that one end pays more than the other. The slip after the hand-over tells [everything it brought](quest-presence.md#the-reward), with the [5 renown](captains-log.md) of a first commission for a patron.
+
+A patron who is a friend pays 10% more next time and one who was crossed 10% less. Neither closes a door: every patron still offers work.
 
 The rules are written twice: [`callingRules.ts`](../frontend/apps/ocean-lab/src/atlas/calling/callingRules.ts) with [`boards.ts`](../frontend/apps/ocean-lab/src/atlas/calling/boards.ts), and [`CallingRules.php`](../backend/src/Calling/CallingRules.php) with [`Boards.php`](../backend/src/Calling/Boards.php). `parity.json` beside the data pins both. After a change run this in `frontend`, then PHPUnit:
 
@@ -145,7 +149,7 @@ Every order leaves an `action_receipt` of kind `calling`. A payment has one ledg
 
 ### Failures and rollback
 
-- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect. An ended session (401) or `captain_unknown` keeps the id too, because the server says so before it looks for a receipt. The page asks the captain to sign in and repeat the order. Only a refusal of the order itself ends it, or a change of what it is about: the same order for a paper taken a second time, or for traits changed elsewhere, is a new one. An order from the quay waits while a berth is renewed.
+- **A lost answer.** The browser keeps the order of a hand-over until its answer is here, also over a reload. The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect. A repeat that fails waits 20 seconds, then twice as long each time, up to five minutes. An ended session (401) or `captain_unknown` keeps the id too, because the server says so before it looks for a receipt. The page asks the captain to sign in and repeat the order. Only a refusal of the order itself ends it, or a change of what it is about: the same order for a paper taken a second time, or for traits changed elsewhere, is a new one. An order from the quay waits while a berth is renewed.
 - **A lost answer to anything else,** such as a sale, a docking or a poll, takes its news with it. `onLostAnswer` in [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) tells the page of every order without an answer, with one that cannot be read, or with a server error. Five seconds later, when the order is over either way, the page reads the callings, the log with the stories, the officers and the purse again. A read that fails is tried again after twenty seconds. A first read never waits for a doubt: it is due twenty seconds after the last try, and the doubt is answered by the one after it. While the shared sea is out of reach the page asks nothing, and reads each once when it is back. A new epoch does the same. The rule is one function, [`useRereads.ts`](../frontend/apps/ocean-lab/src/atlas/useRereads.ts).
 - **Two captains of one account** have a commission each. Every request names the [tab's captain](captains.md#tabs).
 - **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand, or that the commission has changed.
@@ -165,16 +169,16 @@ Everything is the key `maestrale.captain.calling.v1` beside the purse, hold and 
 
 ### When the words load
 
-The rules, the titles and everything that the tracker, the chart and the quay say are in the [first download](client.md#loading), about 1 kB. The rest comes in idle time after the helm: the page with the patrons and the words of the works, the slips, the solo orders and, with the first board, the sea routes.
+The rules, the titles and everything that the tracker, the chart and the quay say are in the [first download](client.md#loading), about 1 kB. The rest comes in idle time after the helm: the page with the patrons, the words and the backstory of the works, the slips, the solo orders and, with the first board, the sea routes.
 
 - **After a reload** the tracker shows the commission and its next step as soon as it appears. Solo it never shows a goal first. Online it waits for the first answer of the server. A goal the captain follows can stand there for a moment, when the log answers before the callings.
 - **A deed in the first seconds** counts like any other, in the same save. Repairing a save needs no words either, so no paper is dropped for want of them.
 - **A file that fails** is asked for once more, and again at the next need. Until then a slip stays untold. One that is only late is told when it comes. The commission and the pay do not wait for it. A log that cannot load closes again, [like every window of the helm](client.md#loading).
 
-- **The page** ([`CommissionsPage.vue`](../frontend/apps/ocean-lab/src/atlas/calling/CommissionsPage.vue)) is a tab of the captain's log. It shows the paper in hand, the board of this port, and the five callings with their traits. The log opens here while a commission is on the tracker or a choice waits.
+- **The page** ([`CommissionsPage.vue`](../frontend/apps/ocean-lab/src/atlas/calling/CommissionsPage.vue)) is a tab of the captain's log. It shows the paper in hand, the board of this port, the five callings with their traits, and what the last 30 commissions and Kraken hunts brought. The server keeps no such list, so it belongs to this browser. The log opens here while a commission is on the tracker or a choice waits.
 - **On the quay** a slip offers the next useful thing: hand the errand over, decide, choose a trait, or read the board. At the helm the board calls only to a captain who has never finished a commission.
 - **The tracker and the chart** show the commission in hand with its next step and a course. Following a goal in the log takes the tracker back, and **Show on the tracker** returns it. There is one goal line and one mark: while the commission stands there, its port wins over the [buyer the cargo was loaded for](captains-log.md#on-screen), which a goal of trade follows. Off the quay of its port, by the market's own 475 m, no course is offered. On a phone held sideways, the news of a town in trouble stands below the tracker at sea and above it ashore.
-- **A moment** of a few seconds marks a finished step, a payment and a new title. Nothing opens by itself.
+- **A moment** of a few seconds marks a finished step, with what comes next, and a new title. A payment stays until the captain has [put it away](quest-presence.md#the-reward). No page opens by itself.
 
 ### What others see
 

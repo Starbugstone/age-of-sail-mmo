@@ -34,6 +34,10 @@ import {
   type PathId,
 } from './logRules';
 import { entryLine } from './moments';
+import ReachSign from '../quest/ReachSign.vue';
+import { reachOfGoal } from '../quest/reach';
+import { goalWords } from '../quest/reachWords';
+import type { Kept } from '../quest/rewards';
 import StoryPages from '../story/StoryPages.vue';
 import ShipPage from '../story/ShipPage.vue';
 import type { Stories } from '../story/useStories';
@@ -55,6 +59,8 @@ const props = defineProps<{
   /** The town she lies in. */
   port?: Town;
   sharedGuest: boolean;
+  /** What finished commissions and hunts brought. */
+  kept: readonly Kept[];
   page?: LogPage;
   /** Whose terms to show in the wardroom. */
   meeting?: OfficerId;
@@ -227,6 +233,7 @@ onMounted(() => {
               </button>
             </div>
             <p class="motto">{{ shown.motto }}</p>
+            <p class="reaches">{{ goalWords }}</p>
             <ul class="goals">
               <li
                 v-for="{ goal: g, reached, now } in goalRows"
@@ -248,11 +255,12 @@ onMounted(() => {
                   >
                   <span class="worth">
                     <template v-if="reached"
-                      ><b>Done</b> <small>{{ dateline(log.entries.get('goal:' + g.id)!, false) }}</small></template
+                      ><b>Done</b> <small>{{ dateline(log.entries.get('goal:' + g.id)!, false) }}</small>
+                      <small class="earned">+{{ g.renown }} renown</small></template
                     >
                     <template v-else>
                       <b v-if="g.target > 1">{{ amount(g, now) }} / {{ amount(g, g.target) }}</b>
-                      <small>{{ g.renown }} renown</small>
+                      <ReachSign :reach="reachOfGoal(g, online)" short />
                     </template>
                   </span>
                 </button>
@@ -283,6 +291,7 @@ onMounted(() => {
             :port="port"
             :solo="!online"
             :shared-guest="sharedGuest"
+            :kept="kept"
             @course="sail"
           />
           <template v-else-if="tab === 'Stories' || tab === 'Ship'">

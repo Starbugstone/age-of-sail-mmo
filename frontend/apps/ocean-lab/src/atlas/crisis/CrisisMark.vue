@@ -8,7 +8,8 @@ import { clamp, ramp } from '@aos/contracts';
 import MarkTie from '../MarkTie.vue';
 import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
-import { stageName, timeLeft } from './crisisWords';
+import { timeLeft } from './crisisStory';
+import { stageName } from './crisisWords';
 
 const props = defineProps<{
   page: CrisisPage;

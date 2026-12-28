@@ -98,7 +98,7 @@ describe('the stories as written', () => {
       plain(e.title, 34, e.id);
       plain(e.who, 42, e.id);
       plain(e.ask, 120, e.id);
-      plain(e.brief, 150, e.id);
+      plain(e.matters, 150, e.id);
       for (const c of e.choices) {
         plain(c.label, 44, e.id + ':' + c.id);
         plain(c.stake, 90, e.id + ':' + c.id);

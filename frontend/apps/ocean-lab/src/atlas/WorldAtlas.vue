@@ -104,6 +104,9 @@ import CourseCard from './CourseCard.vue';
 import ChartLayers from './ChartLayers.vue';
 import TownPin from './TownPin.vue';
 import krakenRules from '@shared/data/pve/kraken-online.json';
+import ReachSign from './quest/ReachSign.vue';
+import { reachOfHunt } from './quest/reach';
+import { huntStory, huntWords } from './quest/reachWords';
 import HuntSign from './kraken/HuntSign.vue';
 import { atHuntStation, huntMark, huntNotice, insideHunt, routeEntersHunt, type HuntNotice } from './kraken/huntChart';
 const marketOpen = ref(false);
@@ -551,6 +554,7 @@ const headedThere = computed(() => {
   const end = legs.value.at(-1);
   return !!end && !!destination.value && distance(end, destination.value) < 1;
 });
+const huntReach = computed(() => reachOfHunt(hunt.value!.area, props.sharedSea));
 const huntHere = computed(() => hunt.value && insideHunt(hunt.value.area, point.value));
 const withinHunt = computed(() => hunt.value && props.ship && insideHunt(hunt.value.area, props.ship.pos));
 const atHuntCentre = computed(
@@ -1433,12 +1437,9 @@ onBeforeUnmount(() => {
                 : `He dives after a hunt and returns in ${restMin} minutes.`
             }}
           </small>
-          <small v-if="!sharedSea">{{ hunt.area.rewardSilver }} silver for beating him.</small>
-          <small v-else
-            >Up to {{ hunt.area.maxParticipants }} ships · {{ hunt.area.rewardSilver }} silver
-            <template v-if="hunt.area.rewardPerExtraSilver">
-              + {{ hunt.area.rewardPerExtraSilver }} per extra ship</template
-            >. Crews that stay split the prize.</small
+          <small v-if="sharedSea">Crews that stay share what he brings.</small>
+          <small data-testid="hunt-reach">
+            <ReachSign :reach="huntReach" /><br />{{ huntWords(huntReach) }}<br />{{ huntStory }}</small
           >
         </template>
         <div class="card-actions">

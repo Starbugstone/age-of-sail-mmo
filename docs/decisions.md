@@ -962,6 +962,18 @@ The scenes are client-side scenery built from ships and painters that the game a
 
 The page used to open from 450 m, where a small boat is a few pixels. It now opens from 200 m. The rule on the server stays at 690 m, so no order that was accepted before is refused now.
 
+## 2026-12-28 · A mission says why it matters, and what it brought only afterwards
+
+Missions read like price lists. Each choice stood beside its silver, chance and standing, while the reason somebody asked was one tap away. Now the story comes first, with [what is at stake](stories.md#what-a-page-says) for its people and [how far the outcome reaches](quest-presence.md#how-far-it-reaches). [What it brought](quest-presence.md#the-reward) is told when it is settled, on a sheet that stays until it is put away.
+
+Costs, risks and deadlines remain in sight before the choice, so a captain is never surprised by a bill. So does the direction of a standing move: a captain on the pirates' side loses by a choice that pleases the merchants. That a choice pays is never hinted at, even where two ends pay differently.
+
+The reach is worked out from the effects that the rules allow. Written by hand it would soon flatter: today only a town crisis changes anything for players who took no part, and only the shared Kraken is fought by several crews.
+
+The texts changed their limits on purpose. A story's `brief` of 150 characters became `matters` of the same length, because the account in `text` is now on the page. A commission gained `before` (320) and `matters` (140), which load with the page and not with the game.
+
+The server and its rules are unchanged. It keeps no list of what each commission paid, so that history belongs to one browser. Keeping it for the captain on every device would need a column or a read of the receipts.
+
 ## 2026-12-28 · The captain can look out from the wheel
 
 The maintainer asked for a first-person view at sea, to look round the ship and up at the sky, on a button. It is [an optional way to look](navigation-and-hud.md#from-the-captains-eyes): the captain stands at the wheel and does not walk the deck, and no order needs it. It is presentation only, so the server knows nothing of it.

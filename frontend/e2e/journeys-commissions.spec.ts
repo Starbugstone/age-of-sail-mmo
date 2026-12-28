@@ -58,7 +58,9 @@ for (const { name, use } of views)
       expect(await book.evaluate((el) => el.scrollWidth - el.clientWidth), 'nothing is cut off at the side').toBe(0);
       const paper = book.locator('[data-span="hop"]');
       await expect(paper).toContainText('Sealed letters for Marghera');
-      await expect(paper).toContainText(/\d silver/);
+      await expect(paper).toContainText('A personal matter');
+      await expect(paper).toContainText('What is at stake');
+      await expect(paper).not.toContainText(/\d silver|experience|renown/);
       await paper.getByRole('button', { name: /^Take this/ }).click();
       const hand = book.getByTestId('commission');
       await expect(hand).toContainText('Dock at Marghera');
@@ -134,7 +136,7 @@ for (const { name, use } of views)
 
       await dockAt(page, 'Marghera');
       // It waits behind the slip for the town, and without a GPU the page stands still while the quay is drawn.
-      await expect(moment).toContainText('Now choose how it ends', { timeout: 60_000 });
+      await expect(moment).toContainText('Next: choose how it ends', { timeout: 60_000 });
       const patron = signs.filter({ hasText: 'Vidal Montaner' });
       await expect(patron).toHaveAttribute('data-figure', 'Quay • vidal', { timeout: 90_000 });
       await expect(patron.locator('.quest-mark')).toHaveText('?');
@@ -143,28 +145,34 @@ for (const { name, use } of views)
       await patron.click({ timeout: 60_000 });
       const sealed = book.locator('article').first();
       await expect(sealed).toContainText('Right here in Marghera');
-      await expect(sealed).toContainText('Vidal becomes a friend, and pays 10% more');
-      await expect(sealed).toContainText('5 renown, for your first work with Vidal');
+      // What an end costs is said, and that both pay. What they bring waits until it is done.
       await expect(book.locator('article').nth(1)).toContainText('Vidal is let down');
+      await expect(book.getByTestId('commission')).not.toContainText(/\d silver|experience|renown|your friend/);
       await sealed.getByRole('button').click();
 
       const over = book.getByTestId('hand-over');
-      const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
-      expect(pay).toBeGreaterThan(0);
+      await expect(over).toHaveText('Hand it over');
       const before = await silver(page);
       await page.keyboard.press('Escape');
       await expect(patron).toBeVisible();
       await expect(call).toHaveAttribute('data-kind', 'over');
       await page.keyboard.press('e');
-      await expect.poll(() => silver(page)).toBeCloseTo(before + pay, 2);
       await expect(patron).toHaveCount(0);
       await expect(call).toHaveAttribute('data-kind', 'trait');
-      await expect(moment).toContainText('+5 renown');
+      // Everything it brought, on one sheet that stays until it is put away. A reload before that shows it again.
+      await expect(moment).toContainText('Mission accomplished', { timeout: 60_000 });
+      const pay = Number(/\+([\d.]+) silver/.exec((await moment.textContent())!)![1]);
+      await expect.poll(() => silver(page)).toBeCloseTo(before + pay, 2);
+      for (const words of ['A new title: Courier', '+5 renown', 'Vidal is your friend now', 'What comes next'])
+        await expect(moment).toContainText(words);
+      await moment.getByRole('button', { name: 'Well done' }).click();
+      await expect(moment).toHaveCount(0);
       await call.getByRole('button', { name: 'Choose', exact: true }).click();
       await expect(over).toHaveCount(0);
       await expect(book.locator('[data-calling="merchants"]')).toContainText('Courier');
 
       const trait = book.locator('[data-trait="good-master"]');
+      await expect(book.getByTestId('paid-errand')).toContainText('+' + pay.toFixed(2).replace('.00', '') + ' silver');
       await trait.click();
       await expect(trait).toHaveAttribute('aria-pressed', 'true');
       await page.keyboard.press('Escape');
@@ -177,6 +185,7 @@ for (const { name, use } of views)
         task: { now: null },
       });
       expect(await silver(page)).toBeCloseTo(before + pay, 2);
+      await expect(moment, 'told once').toHaveCount(0);
     });
   });
 

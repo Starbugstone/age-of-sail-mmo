@@ -69,8 +69,8 @@ export interface Encounter {
   readonly who: string;
   /** Who asks for what, in one plain sentence. */
   readonly ask: string;
-  /** What else the captain should know before choosing. */
-  readonly brief: string;
+  /** What it means for the people in it, and why it cannot wait. How far it reaches is worked out from the ends. */
+  readonly matters: string;
   readonly art: string;
   readonly when?: {
     readonly coasts?: readonly string[];
@@ -79,6 +79,7 @@ export interface Encounter {
     readonly offM?: readonly [number, number];
     readonly night?: boolean;
   };
+  /** Who they are and what happened before, shown before the choices. */
   readonly text: readonly string[];
   readonly choices: readonly Choice[];
 }

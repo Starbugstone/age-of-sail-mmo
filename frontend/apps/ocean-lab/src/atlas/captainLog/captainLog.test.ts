@@ -10,7 +10,8 @@ import { nextStep, trackedGoal } from './logGuide';
 import { creaturePages, regionPages, tallies } from './logPages';
 import { deedKey, lookout } from './lookout';
 import { emptyLog, goals, has, isGreatPort, record, speciesIds } from './logRules';
-import { entryLine, moments } from './moments';
+import { rewardKey } from '../quest/rewards';
+import { entryLine, moments, type Moment } from './moments';
 import { applyNews, cachedLog, cacheLog, passNews, readWhole, unread, type LogNews } from './serverLog';
 import { creatures, sketches } from './sketches';
 import { sketchOf } from './sketchOf';
@@ -223,6 +224,7 @@ describe('news from the log', () => {
     ];
     const news = moments(log, fresh);
     expect(news.map((m) => m.kind)).toEqual(['goal', 'goal', 'goal', 'title', 'found']);
+    expect(news[0]!.reward!.gains[0]!.what, 'a reached goal says what it brought').toMatch(/^\+\d+ renown$/);
     expect(news.at(-1)).toMatchObject({ title: 'Venice', renown: 5, sketch: 'port' });
     expect(fresh.map(entryLine)).toContain('Called at Venice');
     expect(moments(log, [])).toEqual([]);
@@ -371,6 +373,62 @@ describe('useCaptainLog', () => {
     expect([book.loaded.value, book.failure.value]).toEqual([true, '']);
     passNews({ log: { version: 5, entries: [['goal', 'first-hail', noon, null]], counters: { hails: 1 } } });
     expect(book.news.value.map((m) => m.title)).toEqual(['Speak Her']);
+  });
+  const prize = (key: string): Moment => ({
+    ...{ kind: 'paid', title: 'Done.', detail: 'Rope for Toulon', renown: 0, keep: true },
+    reward: { key, gains: [{ kind: 'silver', what: '+97 silver', where: 'In your purse.' }], next: '' },
+  });
+  it('keeps a reward until it has been on the screen: through a fight, a berth and a reload', async () => {
+    const store = memoryStore();
+    const page = mount(true, store);
+    page.tell([prize('a'), prize('b')]);
+    expect(page.news.value).toHaveLength(2);
+    page.shown();
+    page.told();
+    unmount();
+    const next = mount(true, store);
+    expect(
+      next.news.value.map((m) => m.reward!.key),
+      'the first was seen, the second was not',
+    ).toEqual(['b']);
+    next.tell([prize('a'), prize('b')]);
+    expect(next.news.value, 'told again by a late answer').toHaveLength(1);
+    expect(next.kept.value.map(([, m]) => m.reward!.key)).toEqual(['b', 'a']);
+  });
+  it('does not bring back a reward that was put away at once', () => {
+    const store = memoryStore();
+    const page = mount(true, store);
+    page.tell([prize('a')]);
+    page.told();
+    unmount();
+    expect(mount(true, store).news.value).toEqual([]);
+  });
+  it('shows a reward in one tab only', async () => {
+    const store = memoryStore();
+    const [here, there] = [mount(true, store), mount(true, store)];
+    here.tell([prize('a')]);
+    there.tell([prize('a')]);
+    there.tell([{ kind: 'leg', title: 'Call at Toulon', detail: 'Next', renown: 0 }]);
+    here.shown();
+    const key = rewardKey(12);
+    window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: store.getItem(key) }));
+    expect(there.news.value.map((m) => m.kind)).toEqual(['leg']);
+    expect(
+      here.news.value.map((m) => m.kind),
+      'it stays where it is being read',
+    ).toEqual(['paid']);
+  });
+  it('keeps a sheet on the screen when a story page has shown its own reward', () => {
+    const store = memoryStore();
+    const [here, there] = [mount(true, store), mount(true, store)];
+    here.tell([prize('a')]);
+    here.shown();
+    here.shown('story:b');
+    there.shown('c');
+    const key = rewardKey(12);
+    window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: store.getItem(key) }));
+    expect(here.news.value.map((m) => m.reward!.key)).toEqual(['a']);
+    expect(here.wasShown('story:b')).toBe(true);
   });
   it('asks for a look at a new sight and never writes it itself', async () => {
     const book = mount(true);

@@ -6,6 +6,7 @@
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import PathPennant from '../captainLog/PathPennant.vue';
+import { dateline } from '../captainLog/logPages';
 import { paths } from '../captainLog/logRules';
 import type { Town } from '../chart';
 import { traitById } from '../company/traits';
@@ -13,7 +14,11 @@ import { towns } from '../directory';
 import { distance } from '../geography';
 import { portRange } from '../portSearch';
 import type { Bearings } from '../captainLog/logGuide';
-import { silver } from '../tradeDesk';
+import BroughtList from '../quest/BroughtList.vue';
+import ReachSign from '../quest/ReachSign.vue';
+import { reachOfTask } from '../quest/reach';
+import { eachWords } from '../quest/reachWords';
+import { KEPT as mostKept, type Kept } from '../quest/rewards';
 import PatronFace from './PatronFace.vue';
 import { legCount, legText, nextLeg, say, townName, workTitle } from './callingGuide';
 import {
@@ -23,7 +28,6 @@ import {
   levelOf,
   mayCarry,
   mostCarried,
-  payFor,
   portOf,
   spanOf,
   turning,
@@ -31,7 +35,7 @@ import {
   workById,
   type Offer,
 } from './callingRules';
-import { bring, callingName, growthOf, idle, outcome, terms } from './callingTerms';
+import { bring, callingName, growthOf, idle, outcome, passage } from './callingTerms';
 import type { CallingOrder } from './soloOrders';
 import { patronById, taleOf } from './tales';
 import type { Callings } from './useCallings';
@@ -44,6 +48,8 @@ const props = defineProps<{
   /** The market of this voyage is its own: no tolls and no repairs. */
   solo: boolean;
   sharedGuest: boolean;
+  /** What finished commissions and hunts brought, the newest first. */
+  kept: readonly Kept[];
 }>();
 const emit = defineEmits<{ course: [Vec2] }>();
 const { record, task, stranger, board, loaded, failure, sending } = props.callings;
@@ -61,7 +67,7 @@ const legs = computed(() =>
       }))
     : [],
 );
-const step = computed(() => hand.value && nextLeg(hand.value, record.value, props.ship));
+const step = computed(() => hand.value && nextLeg(hand.value, props.ship));
 /** Where there are fish or crews, or what waits at the end. The other legs say it all in their line. */
 const hint = computed(() => {
   const now = hand.value;
@@ -73,14 +79,14 @@ const last = computed(() => {
   const now = hand.value;
   if (!now || now.end === null) return;
   const port = portOf(now, now.end);
-  return { here: props.port?.id === port, name: townName(port), pay: silver(payFor(now, now.end, record.value)) };
+  return { here: props.port?.id === port, name: townName(port) };
 });
 const ends = computed(() =>
   hand.value
     ? ([0, 1] as const).map((end) => ({
         end,
         ...tale.value!.ends[end]!,
-        ...outcome(hand.value!, end, record.value, props.callings.firstWork(hand.value!)),
+        ...outcome(hand.value!, end, record.value),
       }))
     : [],
 );
@@ -98,11 +104,10 @@ const papers = computed(() =>
         .filter((offer) => offer.key !== hand.value?.key)
         .map((offer) => ({
           offer,
-          ask: taleOf(offer.work).ask,
-          calling: workById.get(offer.work)!.calling,
+          tale: taleOf(offer.work),
           patron: patronOf(offer),
           greeting: greeting(offer),
-          terms: terms(offer, record.value),
+          way: passage(offer.km),
           taken: !!record.value.taken[offer.key],
         }))
     : [],
@@ -204,9 +209,13 @@ onMounted(async () => {
           <p class="kicker">In hand · {{ spanOf(hand.span).name }}</p>
           <h3>{{ workTitle(hand) }}</h3>
           <small>{{ patronOf(hand).name }} · {{ patronOf(hand).post }}</small>
+          <ReachSign :reach="reachOfTask(hand)" />
         </div>
       </div>
-      <p v-if="!deciding" class="tale">{{ say(tale.brief, hand) }}</p>
+      <template v-if="!deciding">
+        <p class="tale">{{ say(tale.brief, hand) }} {{ say(tale.before, hand) }}</p>
+        <p class="stakes"><b>What is at stake</b> {{ say(tale.matters, hand) }}</p>
+      </template>
       <ol class="legs">
         <li v-for="(leg, i) in legs" :key="i" :class="{ done: leg.done }" :aria-current="leg.now ? 'step' : undefined">
           <span class="tick" aria-hidden="true"
@@ -219,7 +228,7 @@ onMounted(async () => {
         </li>
         <li :aria-current="deciding || last ? 'step' : undefined">
           <span class="tick" aria-hidden="true"></span>
-          <span>{{ last ? 'Hand it over in ' + last.name : 'Choose how it ends, and be paid' }}</span>
+          <span>{{ last ? 'Hand it over in ' + last.name : 'Choose how it ends. They pay when it is done.' }}</span>
         </li>
       </ol>
 
@@ -230,11 +239,9 @@ onMounted(async () => {
           <article v-for="e in ends" :key="e.end">
             <h4>{{ say(e.name, hand) }}</h4>
             <p>{{ say(e.stake, hand) }}</p>
-            <p class="pay">
-              <b>{{ e.pay }}</b> silver <small>{{ e.where }}</small>
-            </p>
-            <ul>
-              <li v-for="l in e.lines" :key="l.text" :class="l.good ? 'good' : 'ill'">{{ l.text }}</li>
+            <p class="where"><b>Hand it over</b> {{ e.where }}</p>
+            <ul v-if="e.costs.length">
+              <li v-for="cost in e.costs" :key="cost" class="ill">{{ cost }}</li>
             </ul>
             <button
               type="button"
@@ -260,7 +267,7 @@ onMounted(async () => {
           :disabled="sending"
           @click="order({ action: 'finish', offer: hand.key, end: hand.end! })"
         >
-          Hand it over · {{ last.pay }} silver
+          Hand it over
         </button>
         <button v-else-if="step.place" type="button" class="gold" @click="emit('course', step.place.at)">
           Set course · {{ step.place.name }}, {{ portRange(step.place.range) }}
@@ -304,7 +311,7 @@ onMounted(async () => {
         >
           <span class="pin" aria-hidden="true"></span>
           <p class="kicker">
-            {{ spanOf(p.offer.span).name }} <span>{{ p.terms.way }}</span>
+            {{ spanOf(p.offer.span).name }} <span>{{ p.way }}</span>
           </p>
           <div class="head">
             <PatronFace :id="p.patron.id" class="face" />
@@ -313,15 +320,16 @@ onMounted(async () => {
               <small>{{ p.patron.name }} · {{ p.patron.post }}</small>
             </div>
           </div>
+          <ReachSign :reach="reachOfTask(p.offer)" />
           <p v-if="p.greeting" class="tale">“{{ p.greeting }}”</p>
-          <p>{{ say(p.ask, p.offer) }}</p>
+          <p class="asks">{{ say(p.tale.ask, p.offer) }}</p>
+          <p>{{ say(p.tale.brief, p.offer) }}</p>
+          <p class="stakes"><b>What is at stake</b> {{ say(p.tale.matters, p.offer) }}</p>
+          <details>
+            <summary>What happened before</summary>
+            <p class="tale">{{ say(p.tale.before, p.offer) }}</p>
+          </details>
           <p v-if="p.offer.good" class="bring">{{ bring(p.offer) }}</p>
-          <div v-if="!p.taken" class="worth">
-            <span
-              ><b>{{ p.terms.pay }}</b> silver</span
-            >
-            <small>+{{ p.terms.xp }} experience as {{ callingName(p.calling).toLowerCase() }}</small>
-          </div>
           <p v-if="p.taken" class="mark">Done. Well sailed.</p>
           <button
             v-else
@@ -336,6 +344,7 @@ onMounted(async () => {
           </button>
         </li>
       </ul>
+      <p class="aside">{{ eachWords }} Your pay comes when it is done.</p>
       <p v-if="fresh" class="aside">New papers go up in {{ fresh }}. The one in your hand stays yours.</p>
     </template>
     <p v-else-if="port && port.rank <= boardRank && !failure" class="note" role="status">
@@ -353,6 +362,24 @@ onMounted(async () => {
         Set course · {{ nearest.name }}, {{ portRange(nearest.range) }}
       </button>
     </div>
+
+    <template v-if="kept.length">
+      <h4>What your missions brought</h4>
+      <details
+        v-for="([atMs, m], i) in kept"
+        :key="m.reward!.key"
+        class="paid"
+        :open="i === 0"
+        data-testid="paid-errand"
+      >
+        <summary>
+          <strong>{{ m.detail }}</strong> <small>{{ dateline({ at: atMs, near: null }) }}</small>
+        </summary>
+        <p class="tale">{{ m.title }}</p>
+        <BroughtList :gains="m.reward!.gains" />
+      </details>
+      <p class="aside">This browser keeps the last {{ mostKept }}.</p>
+    </template>
 
     <h4 ref="grown" tabindex="-1">What you have become</h4>
     <p class="aside">
@@ -456,6 +483,10 @@ ol {
   align-items: center;
   gap: 0.8em;
 }
+.hand .head .reach {
+  display: flex;
+  margin-top: 0.2em;
+}
 .face {
   width: 3.7rem;
 }
@@ -545,25 +576,32 @@ ol {
   min-height: 44px;
   margin-top: auto;
 }
-.pay b,
-.worth b {
-  color: #5f2413;
-  font: 600 1.35em/1.15 var(--serif);
-}
-.pay small {
+.stakes b,
+.where b {
   display: block;
+  color: var(--soft);
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.good::before,
-.ill::before {
+.asks {
   font-weight: 700;
 }
-.good::before {
-  content: '+';
-  color: #1d5a32;
+.paid {
+  margin: 0.4em 0;
+  padding: 0.6em 0.9em;
+  background: #fbf2dc;
+}
+.paid summary,
+.sheet summary {
+  min-height: 32px;
+  align-content: center;
+  cursor: pointer;
 }
 .ill::before {
   content: '–';
   color: var(--wax);
+  font-weight: 700;
 }
 .ends li {
   display: grid;
@@ -616,12 +654,6 @@ button:disabled {
 .paper .kicker span {
   letter-spacing: 0;
   text-transform: none;
-}
-.paper .worth {
-  display: grid;
-  margin-top: auto;
-  padding-top: 0.5em;
-  border-top: 1px dotted var(--rule);
 }
 .paper button {
   min-height: 44px;

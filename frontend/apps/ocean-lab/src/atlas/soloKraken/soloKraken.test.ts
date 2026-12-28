@@ -13,7 +13,8 @@ import rules from '@shared/data/pve/kraken-online.json';
 import { readSoloLog } from '../captainLog/soloLog';
 import { openWaters } from '../kraken/schedule';
 import { soloTradeKey } from '../markets';
-import { helmReading, outcome } from '../onlineKraken/helm';
+import { helmReading } from '../onlineKraken/helm';
+import { huntPrize } from '../onlineKraken/huntPrize';
 import { useKraken } from '../onlineKraken/useKraken';
 import { mendSaves } from '../soloMend';
 import { memoryStore, type SoloStore } from '../soloStore';
@@ -211,7 +212,7 @@ describe('the Kraken of a solo voyage', () => {
     await v.engage();
     const b = win(v);
     expect(b).toMatchObject({ result: 'victory', status: 'fighting', shareMinor: 12000, strength: 0 });
-    expect(outcome(b)).toContain('120 silver');
+    expect(huntPrize(b)!.reward!.gains).toMatchObject([{ kind: 'silver', what: '+120 silver' }]);
     expect(saved(store).purse).toBe(17000);
     expect(readSoloLog(store).counters).toMatchObject({ kraken: 1 });
     expect(readKraken(store).hunt).toBeUndefined();

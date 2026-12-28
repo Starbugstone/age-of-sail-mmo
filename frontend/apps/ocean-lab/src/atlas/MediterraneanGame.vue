@@ -20,6 +20,7 @@ import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import type { RosterEntry } from '@aos/net-sync';
 import { useKraken } from './onlineKraken/useKraken';
 import { strikeCall } from './onlineKraken/helm';
+import { huntPrize } from './onlineKraken/huntPrize';
 import KrakenHelm from './onlineKraken/KrakenHelm.vue';
 import { useDuel } from './duel/useDuel';
 import DuelHelm from './duel/DuelHelm.vue';
@@ -100,7 +101,6 @@ import { cargoPlanKey, useCargoPlan } from './cargoPlan';
 import { useCompany } from './company/useCompany';
 import { crisisKey, useCrisis } from './crisis/useCrisis';
 import { crisisRibbon } from './crisis/crisisWords';
-import CrisisCall from './crisis/CrisisCall.vue';
 import { towns } from './directory';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
 import { coordinates, drawInset, waterfront, type Town } from './chart';
@@ -113,6 +113,7 @@ import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
+const CrisisCall = defineAsyncComponent(() => twice(() => import('./crisis/CrisisCall.vue')));
 const WorkCall = defineAsyncComponent(() => twice(() => import('./calling/WorkCall.vue')));
 // Other news waits for the slips, so they go when they cannot be shown. A late one blocks no key and is still told.
 const LogMoment = lateSlip(
@@ -135,15 +136,15 @@ const CaptainLog = helmWindow(
   () => import('./captainLog/CaptainLog.vue'),
   () => (logOpen.value = false),
 );
-const SeaInventory = helmWindow(
-  'cargo list',
-  () => import('./SeaInventory.vue'),
-  () => (inventoryOpen.value = false),
-);
 const ShipsNearby = helmWindow(
   'list of ships',
   () => import('./ShipsNearby.vue'),
   () => (contactsOpen.value = false),
+);
+const SeaInventory = helmWindow(
+  'cargo list',
+  () => import('./SeaInventory.vue'),
+  () => (inventoryOpen.value = false),
 );
 const MarketBookDialog = helmWindow(
   'market book',
@@ -433,7 +434,11 @@ const workCard = ref<InstanceType<typeof WorkCall>>();
 const { quay, quayAtHelm, title: callingTitle, note: workNote } = callings;
 const stories = useStories({
   online: services,
+  captain,
   store,
+  settings: saves,
+  reading: () => story.value?.id,
+  tell: captainLog.tell,
   ship,
   docked,
   busy: () => combatHud.value || !!demand.value || docking.value,
@@ -441,6 +446,7 @@ const stories = useStories({
   refetch: () => captainLog.fetchLog(),
   cargo,
   standing: (value) => reputation.sync(value),
+  fleet: () => reputation.standing.value?.reputation ?? 0,
 });
 const clock = () => (online && game ? game.utcNow() : Date.now());
 const crisis = useCrisis({ online: services, store, now: clock });
@@ -502,10 +508,20 @@ const wardroom = useCompany({
 });
 const { company } = wardroom;
 watch(company, (next) => game?.company(next));
+// A won hunt is told like every finished mission, and once, also when the page closed on it. The server reports it
+// for two minutes (App\Kraken\SeaEncounter): a page that stays closed for longer finds the silver in the purse, untold.
+watch(
+  () => huntPrize(kraken.battle.value),
+  (prize) => {
+    if (!prize) return;
+    captainLog.tell([prize]);
+    kraken.dismiss();
+  },
+);
 /** What the tracker and the chart lead to: the commission in hand, else the goal followed. */
 const pursuit = computed(() => {
-  if (callings.tracked.value) return workPursuit(callings.tracked.value, callings.record.value);
-  return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value) : undefined;
+  if (callings.tracked.value) return workPursuit(callings.tracked.value);
+  return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value, services) : undefined;
 });
 /** Where somebody waits for the captain: the stories, and the port that pays for the commission in hand. */
 const questPins = computed<readonly QuestPin[]>(() => {
@@ -701,6 +717,16 @@ const ribbonAlone = computed(() => !!banner.value?.now && sideways.matches);
 const landfall = createLandfall();
 const discovery = createDiscoveries();
 const crisisIsNews = createCrisisNews(notes, () => ({ page: crisisPage.value, nowMs: clock() }));
+/** Somebody or something that will not wait has the screen. The log's news waits for it. */
+const pressing = computed(
+  () =>
+    combatHud.value ||
+    showDuel.value ||
+    docking.value ||
+    !!demand.value ||
+    !!incoming.value ||
+    (!!challenger.value && (ship.value?.utcMs ?? 0) < warningUntil.value),
+);
 /** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window, a fight or the log's own slip. */
 const seaCovered = () =>
   chart.value ||
@@ -1871,6 +1897,7 @@ onBeforeUnmount(() => {
       :callings="callings"
       :port="quayTown"
       :shared-guest="guest && online"
+      :kept="captainLog.kept.value"
       :page="logPage"
       :meeting="meeting"
       @order="wardroom.order"
@@ -1886,6 +1913,8 @@ onBeforeUnmount(() => {
       :company="company"
       :stories="stories"
       :kind="story.kind"
+      :at="ship.pos"
+      @shown="captainLog.shown"
       @close="story = undefined"
       @course="sailFor"
       @ship="openLog('Ship')"
@@ -1896,11 +1925,18 @@ onBeforeUnmount(() => {
       :town="crisisTown.name"
       :solo="!services"
       :now-ms="crisisNow"
-      :pennant="!!stories.state.value?.done.some(([page]) => page === 'town-crisis')"
+      :pennant="
+        !!stories.state.value?.done.some(([page, , , , port]) => page === 'town-crisis' && port === crisisPage?.port)
+      "
       @close="crisisOpen = false"
       @course="crisisChart"
     />
-    <LogMoment v-if="logNews[0] && !combatHud && !hide && !ribbonAlone" :moment="logNews[0]" @told="captainLog.told" />
+    <LogMoment
+      v-if="logNews[0] && ship?.ready && !joinStatus && !pressing && !hide && !ribbonAlone"
+      :moment="logNews[0]"
+      @shown="captainLog.shown()"
+      @told="captainLog.told"
+    />
     <FleetStanding
       v-if="ship && !hide"
       :score="reputation.standing.value?.reputation"

@@ -4,21 +4,22 @@ import { readNews } from '../captainLog/serverLog';
 import type { Town } from '../chart';
 import { towns } from '../directory';
 import { soloTill } from '../markets';
-import { newCommandId, OrderRefused, read } from '../marketRequest';
+import { growingWait } from '../growingWait';
+import { newCommandId, OrderRefused, read, readAgain } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import { twice } from '../later';
-import { keepNote, savedElsewhere, type SoloStore } from '../soloStore';
+import { keepNote, memoryStore, savedElsewhere, type SoloStore } from '../soloStore';
 import { soloCallingKey } from '../company/traits';
-import { silver } from '../tradeDesk';
+import { unansweredOrders } from '../unanswered';
 import { useRereads } from '../useRereads';
 import { understood, wantedDeeds, workTitle } from './callingGuide';
 import {
   badgeOf,
   boardRank,
   emptyRecord,
+  finished,
   noTask,
-  payFor,
   portOf,
   readBadge,
   turning,
@@ -29,7 +30,7 @@ import {
   type Task,
   type TaskState,
 } from './callingRules';
-import { onCalling, readSoloCalling } from './soloCalling';
+import { inspectCalling, onCalling, readSoloCalling } from './soloCalling';
 import { quayWork } from './quayWork';
 import type { CallingOrder } from './soloOrders';
 
@@ -37,6 +38,14 @@ import type { CallingOrder } from './soloOrders';
 export interface CallingNews {
   readonly record?: CallingRecord;
   readonly task?: TaskState;
+}
+/** A hand-over on its way to the server, with what this page knew before it. Kept until its answer has been read. */
+interface HandOver {
+  readonly commandId: string;
+  readonly epoch: number;
+  readonly order: Extract<CallingOrder, { end: 0 | 1 }>;
+  readonly last: { readonly record: CallingRecord; readonly task: TaskState };
+  readonly renown: number;
 }
 /** What draws a board on this page. Online the server does. */
 export const loadBoards = () => Promise.all([import('./boards'), import('@shared/data/captain/callings/seaways.json')]);
@@ -83,6 +92,13 @@ export function useCallings(o: {
   /** The papers of one port, and until when they hang there. */
   const board = shallowRef<{ readonly port: string; readonly offers: readonly Offer[] }>();
   let retry: { key: string; id: string } | undefined;
+  const notes = o.online && !o.captain ? memoryStore() : o.settings;
+  const sentKey = 'maestrale.captain.calling.sent.v1.' + (o.captain ?? 'solo');
+  const orders = unansweredOrders(notes, sentKey, readable);
+  let asking = false;
+  /** Whether a hand-over may still wait for its answer, and when it is asked for again. */
+  let owed = o.online;
+  const waits = new Map<string, ReturnType<typeof growingWait>>();
   let reading: Promise<boolean> | undefined;
   /** Asked for while a read was under way: she may lie in another port by now. */
   let again = false;
@@ -106,11 +122,75 @@ export function useCallings(o: {
     const hand = last.task.now;
     // The log may have loaded only after the order was given.
     const renown = hand && bonus.offer === hand.key ? bonus.renown || firstWork(hand) : 0;
+    // The order that did it tells what it brought. Its answer can be lost, or be another page's.
+    const mine = sending.value;
     // The words of the slip come after the helm. The deed itself is saved already.
-    twice(() => import('./callingMoments')).then(
-      ({ callingMoments }) => o.tell(callingMoments(last, now, renown)),
+    void words().then(
+      ({ grown, handedOver, legMoments, paidMoment }) => {
+        o.tell(legMoments(last, now));
+        if (mine) return;
+        const over = handedOver(last, now);
+        if (!over) o.tell(grown(last, now));
+        else if (orders.all().some((note) => note.last.task.now!.key === hand!.key)) {
+          owed = true;
+          void settle();
+        } else o.tell([paidMoment(last, now, over, { renown })]);
+      },
       () => undefined,
     );
+  }
+  const words = () => twice(() => import('./callingMoments'));
+  /** Tells what a hand-over brought, and only then forgets the order that asks for it again. */
+  async function tellPaid(
+    { commandId, last, order, renown }: Omit<HandOver, 'commandId' | 'epoch'> & { commandId?: string },
+    silverMinor?: number,
+  ) {
+    const { paidMoment } = await words();
+    const hand = { ...last.task.now!, end: order.end };
+    // After further changes the record no longer says what this one brought: the rules do.
+    const next = task.value.rev === last.task.rev + 1 ? record.value : finished(last.record, hand, hand.end, 0);
+    o.tell([paidMoment(last, { record: next, task: task.value }, hand, { silverMinor, renown })]);
+    if (commandId) orders.drop(commandId);
+  }
+  function readable(saved: unknown): HandOver | undefined {
+    const note = saved as HandOver | null;
+    if (!note?.commandId || note.order?.action !== 'finish' || !note.last?.record || !note.last.task) return undefined;
+    const { save, lost } = inspectCalling(JSON.stringify(note.last));
+    const { now } = save.task;
+    return !lost.length && now && understood(now)
+      ? { ...note, renown: Number(note.renown) || 0, last: save }
+      : undefined;
+  }
+  /**
+   * The hand-over was settled and its answer never got here: a lost connection or a reload. The same order
+   * is answered again with the same receipt and pays nothing twice, so the figures are the settled ones.
+   */
+  async function settle() {
+    if (!owed || asking || sending.value) return;
+    const waiting = orders.all();
+    if (!waiting.length) return void (owed = false);
+    const note = waiting.find(({ commandId, last }) => {
+      if (task.value.now?.key === last.task.now!.key) return false;
+      if (!waits.has(commandId)) waits.set(commandId, growingWait());
+      return waits.get(commandId)!.over(Date.now());
+    });
+    if (!note) return;
+    asking = true;
+    waits.get(note.commandId)!.begin(Date.now());
+    const { commandId, epoch, order } = note;
+    try {
+      const { receipt } = await readAgain<{ receipt: { total: number } }>('captain/calling', {
+        ...order,
+        commandId,
+        epoch,
+      });
+      await tellPaid(note, receipt.total);
+    } catch (e) {
+      // It never arrived: the paper went another way.
+      if (e instanceof OrderRefused) orders.drop(commandId);
+    } finally {
+      asking = false;
+    }
   }
   /** What another tab saved for this voyage. */
   function reread() {
@@ -146,6 +226,7 @@ export function useCallings(o: {
         follow(calling ?? { record: emptyRecord, task: noTask });
         loaded.value = true;
         if (at) board.value = { port: at.id, offers: (calling?.board ?? []).filter(understood) };
+        void settle();
       } else if (at) board.value = { port: at.id, offers: await solve(at) };
       unread.value = '';
       return true;
@@ -168,24 +249,59 @@ export function useCallings(o: {
     // The log may have the patron from the order that lost its answer.
     if (request.action === 'finish' && hand && !(retry?.key === key && bonus.renown))
       bonus = { offer: hand.key, renown: firstWork(hand) };
+    const last = { record: record.value, task: task.value };
+    let silverMinor: number;
+    let commandId: string | undefined;
     try {
       if (o.online) {
         if (retry?.key !== key) retry = { key, id: newCommandId() };
         const epoch = o.ship.value?.epoch;
         if (!epoch) throw Error('Waiting for the shared sea.');
-        await read('captain/calling', { ...request, commandId: retry.id, epoch });
+        commandId = retry.id;
+        if (request.action === 'finish') {
+          owed = true;
+          waits.delete(commandId);
+          orders.keep({ commandId, epoch, order: request, last, renown: bonus.renown });
+        }
+        const { receipt } = await read<{ receipt: { total?: number } }>('captain/calling', {
+          ...request,
+          commandId,
+          epoch,
+        });
+        silverMinor = receipt.total ?? 0;
       } else {
-        const { soloCallingOrder } = await twice(() => import('./soloOrders')).catch(() => {
+        // With the words that tell of it, so that nothing is paid in silence.
+        const [{ soloCallingOrder }] = await Promise.all([twice(() => import('./soloOrders')), words()]).catch(() => {
           throw Error('That could not be loaded. Check your connection and try again.');
         });
         const papers = board.value?.port === port.value?.id ? board.value?.offers : undefined;
-        soloCallingOrder(o.store, port.value?.id, papers ?? [], request, rev, () => soloTill(o.store), now());
+        silverMinor = soloCallingOrder(
+          o.store,
+          port.value?.id,
+          papers ?? [],
+          request,
+          rev,
+          () => soloTill(o.store),
+          now(),
+        );
       }
       retry = undefined;
+      if (request.action === 'finish') {
+        // The log may have loaded only after the order was given.
+        const renown = hand ? bonus.renown || firstWork(hand) : 0;
+        // Without its words the order stays, and is told when they load.
+        if (hand) {
+          asking = true;
+          void tellPaid({ commandId, last, order: request, renown }, silverMinor)
+            .catch(() => undefined)
+            .finally(() => (asking = false));
+        }
+      }
       return true;
     } catch (e) {
       const refused = e instanceof OrderRefused;
       if (refused) retry = undefined;
+      if (refused && commandId) orders.drop(commandId);
       // Another tab may have moved the commission on: show what is true now, and why this was refused.
       if (refused) await fetchCallings();
       if (!o.online) reread();
@@ -204,12 +320,11 @@ export function useCallings(o: {
     if (hand && turning(hand)) {
       if (hand.end === null)
         return { kind: 'decide', title: 'Choose how it ends', line: workTitle(hand), act: 'Decide' } as const;
-      const pay = silver(payFor(hand, hand.end, record.value)) + ' silver';
       if (portOf(hand, hand.end) === at.id)
         return {
           kind: 'over',
           title: workTitle(hand),
-          line: pay + ' waits here',
+          line: 'Your pay is ready',
           act: 'Hand it over',
           order: { action: 'finish', offer: hand.key, end: hand.end },
         } as const;
@@ -225,6 +340,10 @@ export function useCallings(o: {
     return { kind: 'board', title: 'Work on the board', line: 'Captains wanted, silver paid', act: 'Read it' } as const;
   });
 
+  if (o.online)
+    watch(o.ship, (ship) => {
+      if (ship?.ready && o.live.value && loaded.value) void settle();
+    });
   const asked = useRereads({ ...o, known: () => loaded.value, ask: fetchCallings });
   const stop = onCalling((store, saved) => {
     if (!o.online && store === o.store) follow(saved);

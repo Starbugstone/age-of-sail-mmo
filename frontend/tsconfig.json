@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "noEmit": true },
+  "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true },
   "include": [
     "types/**/*.d.ts",
     "apps/*/src/**/*.ts",

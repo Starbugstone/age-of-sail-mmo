@@ -3,21 +3,9 @@ import { distance, ports } from '../geography';
 import { goodsById } from '../markets';
 import { pointsOfInterest } from '../pointsOfInterest';
 import { landmarks } from '../town';
-import { QUAY_RANGE_M, quayPoint, silver } from '../tradeDesk';
+import { QUAY_RANGE_M, quayPoint } from '../tradeDesk';
 import { toCrew, type Bearings, type Step } from '../captainLog/logGuide';
-import {
-  legsOf,
-  needed,
-  payFor,
-  portOf,
-  spans,
-  turning,
-  workById,
-  type CallingRecord,
-  type LegKind,
-  type Offer,
-  type Task,
-} from './callingRules';
+import { legsOf, needed, portOf, spans, turning, workById, type LegKind, type Offer, type Task } from './callingRules';
 
 /** What the tracker and the chart say about a commission, and the page with them. Every figure comes from the rules. */
 
@@ -89,7 +77,7 @@ export function legCount(task: Task, leg: LegKind) {
 }
 
 /** What to do next about the commission in hand, and where. */
-export function nextLeg(task: Task, record: CallingRecord, ship: Bearings): Step {
+export function nextLeg(task: Task, ship: Bearings): Step {
   const to = (id: string, text: string): Step => {
     const { name, at } = spotOf(id);
     return { text, place: { name, at, range: distance(at, ship.pos) } };
@@ -100,7 +88,7 @@ export function nextLeg(task: Task, record: CallingRecord, ship: Bearings): Step
   if (turning(task)) {
     if (task.end === null) return { text: 'All done. Now choose how it ends.' };
     const port = portOf(task, task.end);
-    return toQuay(port, `Dock at ${townName(port)}. ${silver(payFor(task, task.end, record))} silver waits there.`);
+    return toQuay(port, `Dock at ${townName(port)}. They pay you there.`);
   }
   const leg = legsOf(task)[task.leg]!;
   const count = legCount(task, leg);

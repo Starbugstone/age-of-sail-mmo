@@ -2,11 +2,15 @@ import { nextTick, ref } from 'vue';
 
 const CLOSE_MS = 140;
 /** Never keep the captain in the dark for a file that does not come or a scene that does not report. */
-const LONGEST_MS = 6000;
+const LONGEST_S = 6;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+/** Counted in seconds that the page lived through: a frozen one costs a single second, and what came meanwhile gets its turn. */
+async function longest() {
+  for (let s = 0; s < LONGEST_S; s++) await wait(1000);
+}
 /** Settles with `ready`, or fails when it takes longer than anyone should stand in the dark. */
-export const inTime = <T>(ready: T | Promise<T>, late = wait(LONGEST_MS)) =>
+export const inTime = <T>(ready: T | Promise<T>, late: Promise<unknown> = longest()) =>
   Promise.race([ready, late.then(() => Promise.reject(Error('Still loading. Try again in a moment.')))]);
 
 /**
@@ -20,7 +24,7 @@ export function useVeil() {
   const drawn = ref(false);
   async function across(change: () => unknown, ready?: Promise<unknown>) {
     // One limit for the file and the scene together.
-    const late = wait(LONGEST_MS);
+    const late = longest();
     const here = inTime(ready, late);
     if (reduced) {
       await here;
