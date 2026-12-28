@@ -613,12 +613,12 @@ describe('SyncClient: polls', () => {
     await h.joined(6000);
     h.town = { port: 'venice', path: [{ x: 1, z: 2 }], heading: 0, look: {} };
     await h.timers.advance(1000);
-    h.client.townChanged();
+    h.client.stir();
     expect(h.timers.nextDelayMs).toBe(pollMs - 1000);
     await h.timers.advance(pollMs - 1000);
     expect(h.transport.last.body.town).toEqual(h.town);
     h.town = undefined;
-    h.client.townChanged();
+    h.client.stir();
     await h.answerSync({ nextPollMs: 6000 });
     expect(h.timers.nextDelayMs).toBe(pollMs);
     await h.timers.advance(pollMs);
@@ -635,7 +635,7 @@ describe('SyncClient: polls', () => {
     const h = new Harness();
     await h.joined(6000);
     await h.timers.advance(pollMs + 500);
-    h.client.townChanged();
+    h.client.stir();
     expect(h.transport.last.kind).toBe('sync');
   });
 
@@ -644,7 +644,7 @@ describe('SyncClient: polls', () => {
     await h.joined(6000);
     let polls = 0;
     for (let at = 0; at < 60_000; at += 500) {
-      h.client.townChanged();
+      h.client.stir();
       if (h.transport.open.length > 0) {
         polls += 1;
         await h.answerSync({ nextPollMs: 6000 });
@@ -656,6 +656,18 @@ describe('SyncClient: polls', () => {
       }
     }
     expect(polls).toBeLessThanOrEqual(60_000 / pollMs);
+  });
+
+  it('keeps the ordinary pace for two polls after a lost answer', async () => {
+    const h = new Harness();
+    await h.joined(6000);
+    h.client.stir(2);
+    for (let i = 0; i < 2; i++) {
+      expect(h.timers.nextDelayMs).toBe(pollMs);
+      await h.timers.advance(pollMs);
+      await h.answerSync({ nextPollMs: 6000 });
+    }
+    expect(h.timers.nextDelayMs).toBe(6000);
   });
 
   it('leaves the quiet pace when the ship casts off, not for each order under way', async () => {
