@@ -521,7 +521,7 @@ watch(
 /** What the tracker and the chart lead to: the commission in hand, else the goal followed. */
 const pursuit = computed(() => {
   if (callings.tracked.value) return workPursuit(callings.tracked.value);
-  return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value, online) : undefined;
+  return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value, services) : undefined;
 });
 /** Where somebody waits for the captain: the stories, and the port that pays for the commission in hand. */
 const questPins = computed<readonly QuestPin[]>(() => {

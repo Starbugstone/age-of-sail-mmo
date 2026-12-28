@@ -141,6 +141,9 @@ describe('useStories', () => {
   const told: Moment[] = [];
   /** The story that is open on the screen. */
   let open: string | undefined;
+  /** On neither side, unless a test says otherwise. */
+  let fleet = 0;
+  afterEach(() => void (fleet = 0));
   const mount = (online: boolean, store = memoryStore()) => {
     const scope = effectScope();
     stop = () => scope.stop();
@@ -159,7 +162,7 @@ describe('useStories', () => {
         refetch,
         cargo: vi.fn(),
         standing,
-        fleet: () => 0,
+        fleet: () => fleet,
       }),
     )!;
   };
@@ -416,7 +419,10 @@ describe('useStories', () => {
     const first = mount(true, store);
     await at(reading(barcelona));
     passNews({ story: { version: 1, done: [], finds: {} } });
+    fleet = -15;
     await first.choose('swimmer', 'point');
+    // As it looks after a reload until the standing has loaded.
+    fleet = 0;
     stop();
     ship.value = undefined;
     const book = mount(true, store);
@@ -429,6 +435,7 @@ describe('useStories', () => {
       expect(told).toHaveLength(1);
     }, 5000);
     expect(orderOf(1)).toEqual(orderOf(0));
+    expect(told[0]!.reward!.gains.find((g) => g.kind === 'standing')).toMatchObject({ loss: true });
     expect(book.unanswered('swimmer')).toBeUndefined();
   });
   it('asks ever more seldom while no answer comes', async () => {

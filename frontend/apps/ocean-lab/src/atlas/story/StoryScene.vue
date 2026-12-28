@@ -141,12 +141,12 @@ const take = (choice: Choice) =>
     // Closed while the answer was on its way: it is told as other news is.
     if (!dialog.value?.open) return void props.stories.announce(answer).catch(() => undefined);
     told.value = answer;
-    const row = props.stories.state.value?.done.find((d) => d[0] === props.id);
-    if (row)
-      onceInSight(() => {
-        emit('shown', storyKey(row));
-        props.stories.acknowledge(props.id);
-      });
+    onceInSight(() => {
+      props.stories.acknowledge(props.id);
+      // Missing for a moment when this page had an old state of the stories.
+      const row = props.stories.state.value?.done.find((d) => d[0] === props.id);
+      if (row) emit('shown', storyKey(row));
+    });
     await nextTick();
     dialog.value?.scrollTo({ top: 0 });
     dialog.value?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });

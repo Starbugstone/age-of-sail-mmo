@@ -83,9 +83,7 @@ function count() {
  * slip moves into the window that is open.
  */
 async function lay() {
-  // Not into a window from outside the game, such as the one that asks for the password again.
-  const game = home.value?.parentElement;
-  host.value = [...(game?.querySelectorAll<HTMLElement>('dialog:modal') ?? [])].at(-1) ?? home.value;
+  host.value = [...document.querySelectorAll<HTMLElement>('dialog:modal')].at(-1) ?? home.value;
   await nextTick();
   if (!slip.value?.isConnected) return;
   if (!slip.value.matches(':popover-open')) slip.value.showPopover();
@@ -132,8 +130,8 @@ onMounted(() => {
   void show();
   document.addEventListener('visibilitychange', count);
   window.addEventListener('keydown', escape, true);
-  const root = home.value?.parentElement;
-  if (root) windows.observe(root, { subtree: true, childList: true, attributeFilter: ['open'] });
+  // The window that asks for the password again lies outside the game.
+  windows.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
 });
 watch(
   () => props.moment,

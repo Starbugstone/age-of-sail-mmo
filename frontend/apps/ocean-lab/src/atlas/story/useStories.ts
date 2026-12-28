@@ -267,6 +267,8 @@ export function useStories(o: {
     readonly epoch: number;
     readonly encounter: string;
     readonly choice: string;
+    /** The side of the fleet before it, which says whether its move was a gain. */
+    readonly pirate: boolean;
     /** When it last went out, by this browser's clock. */
     readonly atMs: number;
   }
@@ -274,7 +276,9 @@ export function useStories(o: {
   const sentKey = 'maestrale.captain.story.sent.v1.' + (o.captain ?? 'solo');
   const orders = unansweredOrders<Sent>(notes, sentKey, (saved) => {
     const s = saved as Partial<Sent> | null;
-    return s?.commandId && s.epoch && s.encounter && s.choice ? ({ atMs: 0, ...s } as Sent) : undefined;
+    return s?.commandId && s.epoch && s.encounter && s.choice
+      ? ({ atMs: 0, ...s, pirate: s.pirate === true } as Sent)
+      : undefined;
   });
   const sentTo = (encounter: string) => orders.all().filter((s) => s.encounter === encounter);
   /** The captain knows what came of it. */
@@ -341,7 +345,7 @@ export function useStories(o: {
       };
     }
     const last = sentTo(encounter).find((s) => s.choice === choice);
-    const order = last ?? { commandId: newCommandId(), epoch: epoch(), encounter, choice };
+    const order = last ?? { commandId: newCommandId(), epoch: epoch(), encounter, choice, pirate };
     orders.keep({ ...order, atMs: Date.now() });
     pending = true;
     try {
@@ -361,7 +365,7 @@ export function useStories(o: {
         silverMinor: receipt.silverMinor,
         standing: receipt.change,
         goods,
-        pirate,
+        pirate: order.pirate,
       };
     } catch (e) {
       if (e instanceof OrderRefused) {
