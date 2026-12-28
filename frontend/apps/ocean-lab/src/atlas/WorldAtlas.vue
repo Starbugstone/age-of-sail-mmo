@@ -54,6 +54,9 @@ import { DISC_PX, easedView, Glide, goalPlace } from './chartMotion';
 import { cargoPlanKey } from './cargoPlan';
 import { sales, saleOf } from './chartSales';
 import type { Bearings } from './captainLog/logGuide';
+import { questSign, questWord } from './quest/questMark';
+import './quest/questMark.css';
+import type { QuestPin } from './quest/questPins';
 import type { Pursuit } from './captainLog/pursuit';
 import { useChartStep } from './captainLog/useStep';
 import { normal } from './directory';
@@ -129,6 +132,8 @@ const props = withDefaults(
     focus?: string;
     /** The goal or commission in hand. */
     goal?: Pursuit;
+    /** Where somebody waits for the captain, or something new was sighted. */
+    quests?: readonly QuestPin[];
   }>(),
   {
     compact: false,
@@ -145,6 +150,7 @@ const props = withDefaults(
     offlineStatus: '',
     focus: undefined,
     goal: undefined,
+    quests: () => [],
   },
 );
 const knowledge = shallowRef<MarketBook>();
@@ -594,6 +600,19 @@ const goalMark = computed(() => {
     : { ...at, aside: false, foot: h };
   return { ...mark, at };
 });
+const questMarks = computed(() => {
+  const { w, h } = seen.value;
+  if (!w || placing.value) return [];
+  return props.quests
+    .map((quest) => ({ ...quest, ...project(quest.at) }))
+    .filter(({ x, y }) => x >= 0 && y >= 0 && x <= w && y <= h);
+});
+function showQuest({ at, port, title }: QuestPin) {
+  const place = port && towns.find((t) => t.id === port);
+  if (place) return select(place);
+  chooseSpot(at, title);
+  move(at, Math.min(190000, view.value.spanM));
+}
 function showGoal() {
   const place = step.value?.place;
   if (!place) return;
@@ -1247,6 +1266,18 @@ onBeforeUnmount(() => {
         @town="showTownPins"
         @zoom="zoomPins"
       />
+      <button
+        v-for="quest in questMarks"
+        :key="quest.key"
+        class="quest-pin"
+        :style="{ left: quest.x + 'px', top: quest.y + 'px' }"
+        :title="questWord[quest.mark] + ' · ' + quest.title"
+        :aria-label="questWord[quest.mark] + ' · ' + quest.title"
+        data-testid="quest-pin"
+        @click="showQuest(quest)"
+      >
+        <span class="quest-mark" aria-hidden="true">{{ questSign[quest.mark] }}</span>
+      </button>
       <MarkTie
         v-if="goalMark?.aside && goal"
         class="goal-tie"
@@ -2137,6 +2168,18 @@ aside,
   width: 20px;
   height: 20px;
   fill: var(--m-sea);
+}
+button.quest-pin {
+  position: absolute;
+  display: grid;
+  place-items: end center;
+  width: 36px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translate(-50%, -100%);
 }
 button.goal-mark {
   position: absolute;

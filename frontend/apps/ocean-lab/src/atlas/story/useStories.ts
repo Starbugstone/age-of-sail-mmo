@@ -14,6 +14,8 @@ import type * as Engine from './engine';
 import { applyStory, type ServerStory, type StoryNews } from './serverStory';
 import type { Regard } from './storyData';
 import type { Situation } from './storyRules';
+import type { Tale } from './tale';
+import type { QuestPin } from '../quest/questPins';
 
 const LOOK_MS = 1000;
 /** How often the server is asked whether something waits at sea, once it is time. */
@@ -61,7 +63,7 @@ export function useStories(o: {
   /** A fight, a chase or a berth in hand: no new story begins. */
   busy(): boolean;
   /** Whether a point is clear sea, for solo offers. */
-  water(x: number, z: number, roomM: number): boolean;
+  water: (x: number, z: number, roomM: number) => boolean;
   /** The log carries the stories, so a missed change reads both again. False when that failed. */
   refetch(): Promise<boolean>;
   cargo(kg: number): void;
@@ -77,6 +79,8 @@ export function useStories(o: {
   let asking = false;
   let berthed: string | null = null;
   const clock = shallowRef<Situation>();
+  /** What a story has put on the water near her. */
+  const tale = shallowRef<Tale>();
 
   const berth = () => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null);
   function situation(ship: Reading): Situation {
@@ -149,7 +153,9 @@ export function useStories(o: {
     heardAt = ship.utcMs;
     const at = situation(ship);
     clock.value = at;
-    if (!engine.value || !known.value || o.busy()) return;
+    if (!engine.value || !known.value) return;
+    tale.value = engine.value.taleAt(tale.value, known.value.state, at.now, at, o.water);
+    if (o.busy()) return;
     if (o.online) ask(at, ship.range);
     else if (!o.docked.value || at.docked) draw(at);
   });
@@ -169,30 +175,41 @@ export function useStories(o: {
         : [];
     });
   });
+  /** Everybody who waits elsewhere, and what waits on the water near her. */
+  const pins = computed<readonly QuestPin[]>(() => {
+    const at = clock.value;
+    const rules = engine.value;
+    if (!at || !rules || !known.value) return [];
+    const kept = rules.promises(known.value.state, at.now, o.water);
+    const near = tale.value;
+    return near && !near.choice && !kept.some(({ key }) => key === near.id)
+      ? [...kept, { key: near.id, mark: near.mark, title: near.title, at: near.at }]
+      : kept;
+  });
   const call = computed<Call | null>(() => {
     const rules = engine.value;
     const at = clock.value;
     const ship = o.ship.value;
     if (!rules || !at || !ship || !known.value || at.docked !== berth()) return null;
     const { state } = known.value;
-    const near = state.open && Math.hypot(state.open.x - at.x, state.open.z - at.z);
+    // What lies on the water is opened from beside it. Until then the card leads there.
+    const seen = at.docked || tale.value?.choice ? undefined : tale.value;
+    const near = seen ? Math.hypot(seen.at.x - at.x, seen.at.z - at.z) : Infinity;
     const waits = rules
       .waiting(state, at)
-      .filter((id) => id !== state.open?.id || at.docked || near! <= rules.storyRules.sea.hailM);
+      .filter((id) => at.docked || (id === seen?.id && near <= rules.storyRules.sea.hailM));
     // A name from another release, or from a damaged save, hides none of the others.
     const first = waits.map((id) => rules.encounterById.get(id)).find((known) => known);
     if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who, mark: markOf(first.id) };
-    const { open: held } = state;
-    const mark = held?.at === 'sea' && !at.docked && at.now <= held.until && rules.encounterById.get(held.id);
-    if (held && mark && near! <= rules.storyRules.sea.lostM)
+    if (seen)
       return {
         kind: 'sail',
-        id: held.id,
-        title: mark.title,
+        id: seen.id,
+        title: seen.title,
         line: '',
-        at: { x: held.x, z: held.z },
-        rangeM: near!,
-        mark: 'offer',
+        at: rules.alongside(seen, at),
+        rangeM: near,
+        mark: seen.mark,
       };
     const sight = o.docked.value && !at.docked ? null : rules.sightHere(state, at);
     if (sight) {
@@ -297,6 +314,8 @@ export function useStories(o: {
     now: () => clock.value?.now ?? Date.now(),
     call,
     givers,
+    tale: computed(() => tale.value),
+    pins,
     choose,
     /** The choice that was sent here and has no answer yet: it can be asked for again. */
     unanswered,

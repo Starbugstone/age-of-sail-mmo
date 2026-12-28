@@ -66,6 +66,9 @@ import { loadMultiplayer } from '../mode';
 import { passNews } from './captainLog/serverLog';
 import type { NameplateFilter } from '../multiplayer/nameplates';
 import type { Marked, SeaMark } from './story/seaMark';
+import type { StoryScene } from './story/scenes/storyScene';
+import type { Tale } from './story/tale';
+import type { QuestMark } from './quest/questMark';
 import { turnOut } from './story/turnOut';
 import { twice } from './later';
 import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
@@ -233,6 +236,10 @@ interface Callbacks {
   looking?(): { quay?: Vec2; ship?: number };
   /** Where a story waits on the water. */
   storyMark?(): Marked | undefined;
+  /** What a story has put on the water. */
+  tale?(): Tale | undefined;
+  /** The towns where somebody waits for the captain. */
+  questPorts?: () => ReadonlyMap<string, QuestMark>;
   /** The player hid the HUD: keep the sea clear of navigation aids too. */
   hidden(): boolean;
   fail(message: string): void;
@@ -273,6 +280,8 @@ export interface SailingInspection {
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
   finds: ReturnType<ReturnType<typeof createSeaFinds>['inspect']>;
+  /** The scene of the story on the water, when it is drawn. */
+  tale: ReturnType<StoryScene['inspect']>;
   kraken: KrakenInspection | null;
   battle: BattleReading | null;
   gunnery: RangeReading | null;
@@ -593,13 +602,20 @@ export async function sail(
   const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
   let seaMark: SeaMark | undefined;
   let seal: Promise<void> | undefined;
-  /** The seal loads with the first story that waits at sea. */
+  let scenery: StoryScene | undefined;
+  let stagehands: Promise<void> | undefined;
+  const loadScenery = async () => {
+    const { createStoryScene } = await twice(() => import('./story/scenes/storyScene'));
+    if (listeners.signal.aborted) return;
+    scenery = createStoryScene({ scene, ocean, sampler: ocean.sampler, assetBaseUrl, quality: () => quality });
+  };
+  /** The sign and the scenes load with the first story that waits. */
   const loadSeal = async () => {
     const { SeaMark } = await twice(() => import('./story/seaMark'));
     if (!listeners.signal.aborted) seaMark = new SeaMark(scene, canvas);
   };
   let dress = '';
-  const portNames = new PortNameplates(scene, canvas, ui.placeNote);
+  const portNames = new PortNameplates(scene, canvas, ui.placeNote, ui.questPorts);
   // Leave the compass and the warning line clear in both fleet layers,
   // including a wrapped status on short phones. No per-frame layout reads.
   const labelInset = (width: number) =>
@@ -1879,6 +1895,9 @@ export async function sail(
         windMs: wind.speedMs,
         weather: environment.optics.climate.weather,
       });
+      const tale = ui.tale?.();
+      if (tale) stagehands ??= loadScenery().catch(() => void (stagehands = undefined));
+      scenery?.update(ctx, tale, m.pos, origin);
       beast?.update(ctx);
       combat?.update(ctx);
       duel?.update(ctx, utc, quality === 'low', rebase);
@@ -1887,15 +1906,12 @@ export async function sail(
     }
     const showMarks = !ui.covered() && !ui.hidden();
     waypoint.project(showMarks);
-    if (showMarks && live && ready && terrainReady && ui.atHelm()) {
-      portNames.project(m.pos, origin, environment.isDark, reducedMotion);
-      const mark = ui.storyMark?.();
-      if (mark) seal ??= loadSeal().catch(() => undefined);
-      seaMark?.project(mark, m.pos, origin);
-    } else {
-      portNames.hide();
-      seaMark?.hide();
-    }
+    const signs = showMarks && live && ready && terrainReady;
+    if (signs && ui.atHelm()) portNames.project(m.pos, origin, environment.isDark, reducedMotion);
+    else portNames.hide();
+    const mark = signs ? ui.storyMark?.() : undefined;
+    if (mark) seal ??= loadSeal().catch(() => undefined);
+    seaMark?.project(mark, m.pos, origin, mark?.id ? scenery?.signM(mark.id) : undefined);
     if (now - lastSave > 10000) {
       save();
       lastSave = now;
@@ -2111,6 +2127,7 @@ export async function sail(
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
       finds: finds.inspect(),
+      tale: scenery?.inspect(),
       kraken: (kraken ?? encounter?.current?.kraken)?.inspect() ?? null,
       battle: fight?.read() ?? null,
       gunnery: gunnery?.read() ?? null,
@@ -2242,6 +2259,7 @@ export async function sail(
       waypoint.dispose();
       portNames.dispose();
       seaMark?.dispose();
+      scenery?.dispose();
       capture?.dispose();
       engine.stopRenderLoop();
       coast.dispose();

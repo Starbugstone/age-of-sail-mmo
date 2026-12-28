@@ -1,3 +1,5 @@
+import { questSign } from './quest/questMark';
+import type { QuestPin } from './quest/questPins';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
 import type atlas from '@shared/data/world/mediterranean/atlas.json';
@@ -36,6 +38,8 @@ export const coordinates = (p: Vec2) => ({
   lon: manifest.originLon + p.x / east,
 });
 export interface ShipMark {
+  /** Where somebody waits for the captain, for the small chart. */
+  quests?: readonly QuestPin[];
   message?: string;
   anchored?: boolean;
   bank?: Bank;
@@ -302,6 +306,7 @@ function insetState(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) 
     Math.floor((ship.utcMs ?? 0) / 60000),
     ...(ship.legs ?? (ship.target ? [ship.target] : [])).map(spot),
     ...(ship.contacts ?? []).map(spot),
+    ...(ship.quests ?? []).map(({ at, mark }) => mark + spot(at)),
   ].join(' ');
 }
 
@@ -334,6 +339,29 @@ export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: Ship
   drawContacts(ctx, ship, at, project);
   drawCourse(ctx, ship, at, project, true);
   drawShip(ctx, at, ship.headingRad, 1);
+  for (const quest of ship.quests ?? []) drawQuest(ctx, project(quest.at), questSign[quest.mark], w, h);
+}
+
+/** The gilt sign of `quest/questMark.css`. One beyond the edge stands on it, so that it still shows the way. */
+function drawQuest(ctx: CanvasRenderingContext2D, { x, y }: Point, sign: string, w: number, h: number) {
+  const r = 8;
+  const cx = w / 2,
+    cy = h / 2;
+  const share = Math.min(1, (cx - r - 2) / Math.abs(x - cx || 1), (cy - r - 2) / Math.abs(y - cy || 1));
+  const px = cx + (x - cx) * share,
+    py = cy + (y - cy) * share;
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#f0bd49';
+  ctx.strokeStyle = '#3b2408';
+  ctx.lineWidth = 1.6;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#33200a';
+  ctx.font = '800 13px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(sign, px, py + 0.5);
 }
 
 function drawReef(ctx: CanvasRenderingContext2D, { x, y }: Point, radius: number) {

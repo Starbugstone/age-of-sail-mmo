@@ -51,12 +51,16 @@ function makeLadder(size: Size, paint: StandardMaterial) {
   return b.mesh('boarding ladder', paint);
 }
 
+/** Where the soles of a painted figure stand on the crowned deck. */
+export function deckHeight(size: Size, x: number, z: number) {
+  const crown = 0.12 * (1 - (x / (0.479 * size.beamM)) ** 2);
+  return railHeight(size, z) + (crown - 0.47) * scaleY(size) - sole;
+}
 // Same crowned deck surface and final pose on the last step, at handoff and after a reload.
 function deckPosition(size: Size, side: number, i: number, out: Vector3) {
   const z = boardingStation(size) + stations[i]!.z;
   const x = size.beamM / 2 - (i === 2 ? 1.1 : 0.88);
-  const crown = 0.12 * (1 - (x / (0.479 * size.beamM)) ** 2);
-  return out.set(side * x, railHeight(size, z) + (crown - 0.47) * scaleY(size) - sole, z);
+  return out.set(side * x, deckHeight(size, x, z), z);
 }
 const turns = [0.47, -0.54, 0.08];
 const facing = (side: number, i: number) => -side * (Math.PI / 2 + turns[i]!);

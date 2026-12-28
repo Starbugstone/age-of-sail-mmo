@@ -233,8 +233,9 @@ describe('useStories', () => {
     await at(reading(pos));
     await settle(book);
     await at(reading(pos, { utcMs: noon + 2000 }));
-    expect(book.call.value).toMatchObject({ kind: 'sail', rangeM: 900, at: { x: open.x, z: open.z } });
-    await at(reading({ x: pos.x, z: pos.z + 600 }, { utcMs: noon + 4000 }));
+    expect(book.call.value).toMatchObject({ kind: 'sail', rangeM: 900, at: { x: open.x, z: open.z - 95 } });
+    expect(book.tale.value).toMatchObject({ id: open.id, at: { x: open.x, z: open.z } });
+    await at(reading({ x: pos.x, z: pos.z + 750 }, { utcMs: noon + 4000 }));
     expect(book.call.value).toMatchObject({ kind: 'meet', id: 'drifting-boat' });
   });
 

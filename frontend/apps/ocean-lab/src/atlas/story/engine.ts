@@ -4,3 +4,4 @@ export * from './soloStory';
 export { dressCode, dressOf } from './dress';
 export { encounterById, storyRules } from './storyData';
 export { sightName } from './sights';
+export { alongside, promises, taleAt } from './tale';

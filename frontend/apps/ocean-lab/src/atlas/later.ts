@@ -18,6 +18,7 @@ const later: readonly (() => Promise<unknown>)[] = [
   () => import('./story/StoryScene.vue'),
   () => import('./story/shipDress'),
   () => import('./story/seaMark'),
+  () => import('./story/scenes/storyScene'),
   () => import('./SeaInventory.vue'),
   () => import('./FleetBank.vue'),
   () => import('./company/TavernTable.vue'),

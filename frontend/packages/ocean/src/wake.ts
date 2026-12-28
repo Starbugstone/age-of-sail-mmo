@@ -25,7 +25,7 @@ export const CONTACT_HULLS = 8;
 export const LAMP_GROUPS = Math.ceil(CONTACT_HULLS / 4);
 const lanternRadius = Math.sqrt(lanternRangeSquared);
 /** Patches of churned water that are no wake (a feeding shoal): x, z, radius, strength each. */
-export const CHURN_SLOTS = 4;
+export const CHURN_SLOTS = 5;
 /** Blobs of foam a churned patch is made of. */
 const CHURN_BLOBS = 7;
 export class Track {

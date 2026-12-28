@@ -87,6 +87,10 @@ import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
+import type { Marked } from './story/seaMark';
+import { portMarks, type QuestPin } from './quest/questPins';
+import { workTitle } from './calling/callingGuide';
+import { portOf, turning } from './calling/callingRules';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import { goalPursuit, workPursuit } from './captainLog/pursuit';
 import { loadBoards, useCallings } from './calling/useCallings';
@@ -100,7 +104,7 @@ import { crisisRibbon } from './crisis/crisisWords';
 import CrisisCall from './crisis/CrisisCall.vue';
 import { towns } from './directory';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
-import { coordinates, drawInset, type Town } from './chart';
+import { coordinates, drawInset, waterfront, type Town } from './chart';
 import { useHeight } from './useHeight';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
@@ -300,7 +304,7 @@ async function openMenu(wind = false) {
   menu.value = true;
   await nextTick();
   menuButton.value?.focus({ preventScroll: true });
-  if (inset.value && insetView.value && ship.value) drawInset(inset.value, insetView.value, ship.value);
+  if (inset.value && insetView.value && insetShip.value) drawInset(inset.value, insetView.value, insetShip.value);
   if (!tools.value) return;
   tools.value.scrollTop = 0;
   if (wind) tools.value.querySelector('.conditions')?.scrollIntoView({ block: 'start' });
@@ -496,6 +500,33 @@ watch(company, (next) => game?.company(next));
 const pursuit = computed(() => {
   if (callings.tracked.value) return workPursuit(callings.tracked.value, callings.record.value);
   return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value) : undefined;
+});
+/** Where somebody waits for the captain: the stories, and the port that pays for the commission in hand. */
+const questPins = computed<readonly QuestPin[]>(() => {
+  const task = callings.task.value.now;
+  const end = task && turning(task) && task.end !== null && towns.find((t) => t.id === portOf(task, task.end!));
+  if (!end) return stories.pins.value;
+  return [
+    ...stories.pins.value,
+    { key: task.key, mark: 'return', title: workTitle(task), at: waterfront(end), port: end.id },
+  ];
+});
+const questPorts = computed(() => portMarks(questPins.value));
+/** What a story has put on the water. Its end waits until the page is closed, so that the captain sees it. */
+const taleHere = computed(() => {
+  const tale = stories.tale.value;
+  return tale?.choice && story.value ? { ...tale, choice: undefined } : tale;
+});
+/** The sign over it, or over the quay where somebody waits for a ship that has just tied up. */
+const questSignHere = computed<Marked | undefined>(() => {
+  if (!docked.value) {
+    const tale = stories.tale.value;
+    return tale?.choice || docking.value || combatHud.value ? undefined : tale;
+  }
+  const [first] = stories.givers.value;
+  return first && !('crew' in docked.value)
+    ? { at: waterfront(docked.value), title: first.title, mark: first.mark }
+    : undefined;
 });
 /** What wants the captain in the wardroom. */
 const officersNote = computed(() => {
@@ -886,6 +917,7 @@ function depart(id: string) {
   flow.forget();
   toggleChart();
 }
+const insetShip = computed(() => ship.value && { ...ship.value, quests: questPins.value });
 const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 3400, rotationRad: 0 });
 async function plotInset(e: MouseEvent) {
   const el = inset.value;
@@ -1062,7 +1094,9 @@ onMounted(async () => {
         look: () => [captainLog.look(), stories.asks()].includes(true),
         crisis: () => crisis.asks(),
         trouble: () => crisisPage.value,
-        storyMark: () => (storyCall.value?.kind === 'sail' ? storyCall.value : undefined),
+        storyMark: () => questSignHere.value,
+        tale: () => taleHere.value,
+        questPorts: () => questPorts.value,
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         laden,
@@ -1101,8 +1135,8 @@ onMounted(async () => {
 });
 watchEffect(
   () => {
-    if (expanded.value && !chart.value && inset.value && insetView.value && ship.value)
-      drawInset(inset.value, insetView.value, ship.value);
+    if (expanded.value && !chart.value && inset.value && insetView.value && insetShip.value)
+      drawInset(inset.value, insetView.value, insetShip.value);
   },
   { flush: 'post' },
 );
@@ -1764,6 +1798,7 @@ onBeforeUnmount(() => {
       :utc-now="game?.utcNow"
       :focus="chartFocus"
       :goal="pursuit"
+      :quests="questPins"
       @close="toggleChart()"
       @ashore="land"
       @depart="depart"

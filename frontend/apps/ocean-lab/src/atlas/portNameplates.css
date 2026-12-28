@@ -48,3 +48,8 @@
     font-size: calc(15px * var(--lab-ui-scale, 1));
   }
 }
+.port-name .quest-mark {
+  margin-right: 0.4em;
+  font-size: 1em;
+  vertical-align: middle;
+}

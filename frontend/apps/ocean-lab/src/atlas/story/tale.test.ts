@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { ports } from '../geography';
+import { portMarks } from '../quest/questPins';
+import { stagings } from './scenes/stagings';
+import { encounters } from './storyData';
+import { emptyStory, type StoryState } from './storyRules';
+import { alongside, offshore, promises, taleAt } from './tale';
+
+const [venice, genoa] = ['Venice', 'Genoa'].map((name) => ports.find((p) => p.town.name === name)!.town.id);
+const now = Date.UTC(2027, 5, 12, 12);
+const here = { x: 0, z: 0 };
+const deep = () => true;
+const wreck = { id: 'wreck-shallows', at: 'sea', port: 'venice', x: 800, z: 0, until: now + 1000 } as const;
+const with_ = (over: Partial<StoryState>): StoryState => ({ ...emptyStory(), ...over });
+const thread = (id: string, where: { port?: string; place?: string }) => ({
+  id,
+  port: null,
+  place: null,
+  from: now - 1,
+  until: now + 1000,
+  missed: null,
+  ...where,
+});
+
+describe('the scenes at sea', () => {
+  it('show something for every story that is told on the water', () => {
+    expect(Object.keys(stagings).sort()).toEqual(
+      encounters
+        .filter((e) => e.at === 'sea')
+        .map((e) => e.id)
+        .sort(),
+    );
+  });
+  it('answer only to choices that the story offers', () => {
+    for (const { id, choices } of encounters.filter((e) => e.at === 'sea'))
+      for (const part of stagings[id]!.parts)
+        for (const choice of [...Object.keys(part.after ?? {}), ...(part.since ?? [])])
+          expect(
+            choices.map((c) => c.id),
+            id,
+          ).toContain(choice);
+  });
+});
+
+describe('what lies on the water', () => {
+  it('is the wreck where it was sighted, under the sign of something new', () => {
+    const tale = taleAt(undefined, with_({ open: wreck }), now, here, deep)!;
+    expect(tale).toMatchObject({ id: 'wreck-shallows', at: { x: 800, z: 0 }, mark: 'offer' });
+    // The same object while nothing changes, so that nothing is built again.
+    expect(taleAt(tale, with_({ open: { ...wreck } }), now, here, deep)).toBe(tale);
+    expect(taleAt(undefined, with_({ open: wreck }), wreck.until + 1, here, deep)).toBeUndefined();
+  });
+  it('stays with its choice until the ship has left it behind', () => {
+    const tale = taleAt(undefined, with_({ open: wreck }), now, here, deep);
+    const done = with_({ done: [['wreck-shallows', 'salvage', 0, now, 'venice']] });
+    const after = taleAt(tale, done, now, here, deep);
+    expect(after).toMatchObject({ id: 'wreck-shallows', choice: 'salvage' });
+    expect(taleAt(after, done, now, here, deep)).toBe(after);
+    expect(taleAt(after, done, now, { x: -1500, z: 0 }, deep)).toBeUndefined();
+    // Lost or expired without a choice: it is gone.
+    expect(taleAt(tale, with_({}), now, here, deep)).toBeUndefined();
+  });
+  it('is a promise off its place, under the sign of somebody who waits', () => {
+    const state = with_({ threads: [thread('lamps-vigil', { place: 'planier' })] });
+    const at = offshore('planier', deep)!;
+    expect(taleAt(undefined, state, now, at, deep)).toMatchObject({ id: 'lamps-vigil', at, mark: 'return' });
+    expect(taleAt(undefined, state, now, { x: at.x + 20_000, z: at.z }, deep)).toBeUndefined();
+  });
+  it('is reached from beside it, on the side she comes from', () => {
+    expect(alongside({ at: { x: 800, z: 0 } }, here)).toEqual({ x: 705, z: 0 });
+    expect(alongside({ at: { x: 50, z: 0 } }, here)).toBe(here);
+  });
+});
+
+describe('the marks on the charts', () => {
+  it('name the towns and places where a promise is ripe', () => {
+    const quayStory = encounters.find((e) => e.at === 'quay')!.id;
+    const state = with_({
+      threads: [
+        thread(quayStory, { port: venice }),
+        thread('lamps-vigil', { place: 'planier' }),
+        { ...thread(quayStory, { port: genoa }), from: now + 1 },
+        { ...thread(quayStory, { port: genoa }), until: now - 1 },
+        thread('from-another-release', { port: genoa }),
+      ],
+    });
+    const pins = promises(state, now, deep);
+    expect(pins.map((p) => [p.key, p.mark, p.port])).toEqual([
+      [quayStory, 'return', venice],
+      ['lamps-vigil', 'return', undefined],
+    ]);
+    expect([...portMarks([{ ...pins[0]!, mark: 'offer' }, ...pins])]).toEqual([[venice, 'return']]);
+  });
+});
