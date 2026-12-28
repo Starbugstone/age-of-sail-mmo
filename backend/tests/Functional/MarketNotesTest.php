@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Captain\CaptainRoster;
+use App\Captain\CaptainStore;
+use App\Economy\CommandKey;
 use App\Economy\LedgerAudit;
 use App\Kraken\Schedule;
 use App\Market\MarketBook;
 use App\Market\MarketNotes;
 use App\Market\MarketRefusal;
+use App\Market\MarketService;
 use App\Market\Tavern;
 use App\Movement\Actor;
 use App\Movement\MovementData;
 use App\Movement\MovementService;
 use App\Movement\Shipping;
+use App\World\WorldMap;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -59,6 +63,122 @@ final class MarketNotesTest extends WebCase
         }
     }
 
+    /** @return list<string> ports near home where this fleet has bought nothing */
+    private function away(): array
+    {
+        return array_values(array_diff($this->book()->seeds(self::PORT), [self::PORT]));
+    }
+
+    /**
+     * Receipts of sales away from home, the evidence that lets an account pay for notes. No silver or cargo moves.
+     *
+     * @param list<string>|null $ports three of them unless given
+     */
+    private function tradeRecord(int $captain, ?array $ports = null, ?int $profit = 500): void
+    {
+        $store = static::getContainer()->get(CaptainStore::class);
+        foreach ($ports ?? array_slice($this->away(), 0, 3) as $port) {
+            $key = CommandKey::of('fixture-sale-'.bin2hex(random_bytes(8)), 'market', []);
+            $store->insertReceipt($captain, $key, 'market', ['settlementId' => $port, 'commodity' => 'grain', 'side' => 'sell', 'profit' => $profit], 0, new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        }
+    }
+
+    /** One order through the real market, with the ship lying at that quay. Answers with the profit of a sale. */
+    private function order(Actor $actor, string $port, string $good, string $side, int $units): ?int
+    {
+        $captain = (int) $actor->captainId;
+        $quay = (static::getContainer()->get(WorldMap::class)->settlement($port) ?? self::fail($port))['quay'];
+        $plan = $this->db()->fetchOne('SELECT plan FROM movement_actor WHERE captain_id = ?', [$captain]);
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', CAST(? AS DOUBLE), '$.start.z', CAST(? AS DOUBLE), '$.legs', JSON_ARRAY()) WHERE captain_id = ?", [$quay['x'], $quay['z'], $captain]);
+        $limit = 'buy' === $side ? ['maxTotal' => 30000] : ['minTotal' => 1];
+        $receipt = static::getContainer()->get(MarketService::class)->trade((int) $actor->userId, $captain, $port, bin2hex(random_bytes(12)), ['commodity' => $good, 'side' => $side, 'units' => $units, 'epoch' => 1] + $limit);
+        $this->db()->update('movement_actor', ['plan' => $plan], ['captain_id' => $captain]);
+
+        return $receipt['profit'] ?? null;
+    }
+
+    /** Carries grain from home and sells one sack at each port. */
+    private function carryGrain(Actor $actor, string ...$ports): void
+    {
+        $this->order($actor, self::PORT, 'grain', 'buy', count($ports));
+        // As if it had cost next to nothing, so that every port pays a profit.
+        static::getContainer()->get(CaptainStore::class)->setCost((int) $actor->captainId, 'hold', 'grain', count($ports));
+        foreach ($ports as $port) {
+            self::assertGreaterThan(0, $this->order($actor, $port, 'grain', 'sell', 1));
+        }
+    }
+
+    public function testOnlyAFleetThatHasTradedCanPayForANote(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $seller = $this->sailor('Bianca');
+        $buyer = $this->sailor('Receiver');
+        $u = (int) $buyer->userId;
+        $id = (int) $buyer->captainId;
+        $notes = static::getContainer()->get(MarketNotes::class);
+        [$first, $second, $third] = $this->away();
+        $this->book()->observe($seller->userId, self::PORT, self::NOW + 1);
+        // Another account's trades never count, here the seller's own.
+        $this->tradeRecord((int) $seller->captainId);
+        $order = $this->offer($seller, 10000);
+        $refused = function (int $ports) use ($notes, $u, $id, $order): void {
+            try {
+                $notes->send($u, $id, $order);
+                self::fail('A fleet with '.$ports.' ports paid.');
+            } catch (MarketRefusal $e) {
+                self::assertSame('note_trade_first', $e->reason);
+                self::assertStringContainsString('('.$ports.' so far)', $e->getMessage());
+            }
+        };
+
+        $refused(0);
+        foreach ([-500, 0, null] as $profit) {
+            $this->tradeRecord($id, profit: $profit);
+        }
+        $refused(0);
+        $this->db()->delete('action_receipt', ['captain_id' => $id, 'command' => 'market']);
+
+        // One cargo sold in parts counts once per port.
+        $this->carryGrain($buyer, $first, $first, $first, $second);
+        $refused(2);
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE counterparty LIKE 'note:%'"));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(note_counts) FROM fleet_standing'));
+        self::assertCount(1, $notes->inbox($id), 'A refusal leaves the offer open.');
+
+        $this->carryGrain($buyer, $third);
+        // A port that counted still counts once the captain buys the same good there.
+        $this->order($buyer, $third, 'grain', 'buy', 1);
+        self::assertSame(1, $notes->send($u, $id, $order)['entries']);
+        // The seller's sales above were receipts alone, which the audit would report.
+        $this->db()->delete('action_receipt', ['captain_id' => $seller->captainId, 'command' => 'market']);
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
+    public function testSellingStraightBackOnTheQuayIsNoTrade(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $seller = $this->sailor('Bianca');
+        $buyer = $this->sailor('Receiver');
+        $id = (int) $buyer->captainId;
+        $this->book()->observe($seller->userId, self::PORT, self::NOW + 1);
+        $order = $this->offer($seller);
+        $this->tradeRecord($id, array_slice($this->away(), 0, 2));
+        // A batch walks the price up, so its last unit sells for more than the average cost.
+        $this->order($buyer, self::PORT, 'powder', 'buy', 28);
+        self::assertGreaterThan(0, $this->order($buyer, self::PORT, 'powder', 'sell', 1));
+        $this->refused('note_trade_first', fn () => static::getContainer()->get(MarketNotes::class)->send((int) $buyer->userId, $id, $order));
+    }
+
+    public function testANewFleetStillReceivesGifts(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $seller = $this->sailor('Bianca');
+        $buyer = $this->sailor('Receiver');
+        $this->book()->observe($seller->userId, self::PORT, self::NOW + 1);
+        $receipt = static::getContainer()->get(MarketNotes::class)->send((int) $buyer->userId, (int) $buyer->captainId, $this->offer($seller, 0));
+        self::assertSame(1, $receipt['entries']);
+    }
+
     public function testAgeAndSale(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
@@ -68,6 +188,7 @@ final class MarketNotesTest extends WebCase
         $accept = static::getContainer()->get(MarketNotes::class)->send(...);
         $u = (int) $buyer->userId;
         $id = (int) $buyer->captainId;
+        $this->carryGrain($buyer, ...array_slice($this->away(), 0, 3));
         $book->observe($u, self::PORT, self::NOW + 1);
         $before = $book->entries($u);
         foreach ([0, 1] as $age) {
@@ -120,6 +241,7 @@ final class MarketNotesTest extends WebCase
         $accept = static::getContainer()->get(MarketNotes::class)->send(...);
         $u = (int) $buyer->userId;
         $id = (int) $buyer->captainId;
+        $this->tradeRecord($id);
         foreach ($ports as $i => $port) {
             $book->observe($seller->userId, $port, self::NOW + 2 + $i);
             $book->observe($u, $port, self::NOW + 3);
@@ -150,7 +272,8 @@ final class MarketNotesTest extends WebCase
         $buyerUser = $this->user('Receiver');
         $this->fundBank($buyerUser);
         $roster = static::getContainer()->get(CaptainRoster::class);
-        $roster->commission($buyerUser, 'Admiral Receiver', self::PORT);
+        // The whole fleet's trades count, whichever captain pays.
+        $this->tradeRecord($roster->commission($buyerUser, 'Admiral Receiver', self::PORT));
         // Second captain starts with an empty purse (0 minor).
         $secondId = $roster->commission($buyerUser, 'Broke Mate', self::PORT);
         $buyer = Actor::captain((int) $buyerUser->getId(), $secondId);
@@ -241,6 +364,7 @@ final class MarketNotesTest extends WebCase
         static::mockTime('2026-12-13 12:00:00 UTC');
         $seller = $this->sailor('Bianca');
         $buyer = $this->sailor('Receiver');
+        $this->tradeRecord((int) $buyer->captainId);
         $book = $this->book();
         $ports = $book->seeds(self::PORT);
         sort($ports);
@@ -391,6 +515,7 @@ final class MarketNotesTest extends WebCase
             $actors[] = $second = $this->sailor('Carlo');
             $id = (int) $buyer->userId;
             $b = (int) $buyer->captainId;
+            $this->tradeRecord($b);
             $ms = (int) (new \DateTimeImmutable())->format('Uv');
             $this->book()->observe($first->userId, self::PORT, $ms + 1);
             $this->book()->observe($second->userId, self::PORT, $ms + 2);

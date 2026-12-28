@@ -5,6 +5,7 @@
   "noteMaxPriceMinor": 10000,
   "notesSoldPerDay": 10,
   "notesBoughtPerDay": 10,
+  "noteBuyerSalePorts": 3,
   "ageHours": { "fresh": 6, "recent": 48, "old": 336 },
   "sources": ["docked", "seeded", "hail", "shared", "rumour"]
 }

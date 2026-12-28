@@ -24,12 +24,12 @@ final class MarketNotes
 {
     private const LIFETIME_MS = 300000;
 
-    /** @var array{noteMaxPriceMinor:int,notesSoldPerDay:int,notesBoughtPerDay:int} */
+    /** @var array{noteMaxPriceMinor:int,notesSoldPerDay:int,notesBoughtPerDay:int,noteBuyerSalePorts:int} */
     private array $rules;
 
     public function __construct(string $sharedDataDir, private readonly Connection $db, private readonly SignalService $signals, private readonly SignalRules $factions, private readonly CaptainStore $captains, private readonly MovementService $movement, private readonly MarketService $market, private readonly MarketBook $book, private readonly AuditLog $audit, private readonly MarketActivity $activity, private readonly ClockInterface $clock)
     {
-        /** @var array{noteMaxPriceMinor:int,notesSoldPerDay:int,notesBoughtPerDay:int} $rules */
+        /** @var array{noteMaxPriceMinor:int,notesSoldPerDay:int,notesBoughtPerDay:int,noteBuyerSalePorts:int} $rules */
         $rules = SharedData::json($sharedDataDir.'/economy/market-book.json');
         $this->rules = $rules;
     }
@@ -119,6 +119,7 @@ final class MarketNotes
                     throw new MarketRefusal('note_price', 'This offer exceeds the current price cap.');
                 }
                 if ($price) {
+                    $this->requireTrader($user);
                     $this->countSale($peer, 'sold', $this->rules['notesSoldPerDay'], $ms);
                     $this->countSale($user, 'bought', $this->rules['notesBoughtPerDay'], $ms);
                 }
@@ -186,6 +187,27 @@ final class MarketNotes
         }
 
         return $changed;
+    }
+
+    /**
+     * Paying for a note takes profitable sales in several ports, by any captain of the fleet, so a
+     * throwaway account cannot simply hand its starting silver to another (docs/economy.md#market-news-and-notes).
+     * A port counts when a captain sold a good there at a profit before ever buying that good there. Buying a
+     * batch raises the price, so one unit sold straight back can show a profit although the round trip loses.
+     */
+    private function requireTrader(int $user): void
+    {
+        $needed = $this->rules['noteBuyerSalePorts'];
+        $sold = (int) $this->db->fetchOne("SELECT COUNT(DISTINCT port) FROM (
+            SELECT JSON_VALUE(r.response, '$.settlementId') AS port, JSON_VALUE(r.response, '$.commodity') AS good,
+                   MIN(CASE WHEN JSON_VALUE(r.response, '$.side') = 'sell' AND JSON_VALUE(r.response, '$.profit') > 0 THEN r.id END) AS sold,
+                   MIN(CASE WHEN JSON_VALUE(r.response, '$.side') = 'buy' THEN r.id END) AS bought
+            FROM captain c JOIN action_receipt r ON r.captain_id = c.id AND r.command = 'market'
+            WHERE c.user_id = ? GROUP BY r.captain_id, port, good
+            HAVING sold IS NOT NULL AND (bought IS NULL OR sold < bought)) carried", [$user]);
+        if ($sold < $needed) {
+            throw new MarketRefusal('note_trade_first', \sprintf('To pay for notes, first sell at a profit in %d different ports (%d so far). Goods a captain has already bought in a port do not count there. Gifts are open to everyone.', $needed, $sold));
+        }
     }
 
     private function countSale(int $owner, string $side, int $limit, int $ms): void
