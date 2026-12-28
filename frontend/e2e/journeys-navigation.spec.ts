@@ -142,7 +142,7 @@ test('a waypoint plotted on the chart shows on chart, inset and sea, and the pil
   expect(Math.abs(target.z - (start.pos.z - 825))).toBeLessThan(3 * metresPerPixel);
   expect(plotted.legs).toEqual([target]);
 
-  // The sea: arrows from the ship toward the active waypoint, a ring on it and its label text.
+  // The sea: chevrons from the ship toward the active waypoint, a buoy on it and its label text.
   await expect.poll(async () => (await inspect(page)).arrow.visible, { timeout: 30_000 }).toBe(true);
   const sea = await inspect(page);
   expect(sea.arrow.marks).toBeGreaterThan(5);
@@ -204,7 +204,8 @@ test('a waypoint plotted on the chart shows on chart, inset and sea, and the pil
     .toBeLessThan(2);
   const label = page.getByTestId('world-waypoint');
   await expect(label).toBeVisible({ timeout: 60_000 });
-  await expect(label).toHaveText(/Waypoint\s*0\.\d\d nm/);
+  // So close to the quay the mark carries the port's name.
+  await expect(label).toHaveText(/^(Waypoint|Venice)\s*0\.\d\d nm$/);
   await page.screenshot({ path: 'lab-captures/waypoints/sea-plotted.png' });
 
   // H hides the arrows and label with the HUD.

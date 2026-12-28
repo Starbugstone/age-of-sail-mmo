@@ -14,6 +14,7 @@ import {
 import { shoreDepthGLSL } from './shore';
 import { seaRoomGLSL, seaVeilGLSL, skylineVeilGLSL } from './seaLook';
 import { cloudShadowGLSL, cloudShadowLook } from './cloudShadow';
+import { courseGLSL } from './courseLight';
 import { filmGradeGLSL } from './filmGrade';
 import { horizonGLSL, mirrorUVGLSL } from './skyShader';
 import { surfFragmentGLSL, surfFragmentLiteGLSL, surfGLSL, surfVertexGLSL } from './surf';
@@ -371,6 +372,7 @@ uniform mat4 viewProjection;
 #ifdef FAR_SWELL
 ${farSwellGLSL}
 #endif
+${courseGLSL}
 uniform int lampCount;
 uniform vec4 lampBounds;
 uniform vec4 lampX[${LAMP_GROUPS}],lampZ[${LAMP_GROUPS}];
@@ -983,6 +985,7 @@ ${lappingFoamGLSL}
     #ifdef WORLD_MIRROR
 ${worldFragmentGLSL}
     #endif
+    if(courseShape.z>0.) color=courseLight(color,p,dx,dy,.44*chop.b+.32*longRipple.b+.24*smallRipple.b,shoulder);
     gl_FragColor=vec4(waterGrade(mix(color,hazeColor,clamp(vertexHaze,0.,1.))),1.);
     return;
   }
@@ -1077,6 +1080,7 @@ ${tornWebGLSL}
 ${worldFragmentGLSL}
   #endif
   color=mix(color,spume,coverageFoam);
+  if(courseShape.z>0.) color=courseLight(color,p,dx,dy,.44*chop.b+.32*longRipple.b+.24*smallRipple.b,shoulder);
   color*=1.-vec3(.46,.37,.31)*waterlineShade;
   #ifndef WATER_HIGH
   float haze=vertexHaze;
