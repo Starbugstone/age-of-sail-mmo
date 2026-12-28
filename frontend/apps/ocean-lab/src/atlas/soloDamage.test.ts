@@ -409,6 +409,7 @@ describe('a saved story with one wrong value', () => {
             refetch: () => Promise.resolve(true),
             cargo: () => {},
             standing: () => {},
+            fleet: () => 0,
           }),
         )!;
         await look(noon);

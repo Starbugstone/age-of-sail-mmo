@@ -6,12 +6,14 @@ import { loadLater, twice } from '../later';
 import { mass, soloInventory, soloPart, type Manifest } from '../markets';
 import type { Moment } from '../captainLog/moments';
 import { newCommandId, OrderRefused, read, requestInventory } from '../marketRequest';
+import { steps } from '../fleetStanding';
 import type { Outpost } from '../outposts';
 import type { Giver, QuestMark } from '../quest/questMark';
 import type { Reading } from '../sailing';
-import { keepNote, memoryStore, type SoloStore } from '../soloStore';
+import { memoryStore, type SoloStore } from '../soloStore';
 import { TIMEOUT_MS } from '../../apiRequest';
 import { growingWait } from '../growingWait';
+import { unansweredOrders } from '../unanswered';
 import { SETTLED_MS } from '../useRereads';
 import type { Dress } from './dress';
 import type * as Engine from './engine';
@@ -50,6 +52,8 @@ export interface Told {
   readonly silverMinor: number;
   readonly standing: number;
   readonly goods: Readonly<Record<string, number>>;
+  /** She sails on the side of the Pirates, so standing with Merchants is what she loses by. */
+  readonly pirate?: boolean;
 }
 interface StoryReceipt {
   encounter: string;
@@ -85,6 +89,8 @@ export function useStories(o: {
   refetch(): Promise<boolean>;
   cargo(kg: number): void;
   standing(value: unknown): void;
+  /** Where the fleet stands now. */
+  fleet: () => number;
 }) {
   const engine = shallowRef<typeof Engine>();
   const known = shallowRef<ServerStory>();
@@ -266,44 +272,37 @@ export function useStories(o: {
   }
   const notes = o.online && !o.captain ? memoryStore() : o.settings;
   const sentKey = 'maestrale.captain.story.sent.v1.' + (o.captain ?? 'solo');
-  /** One for each story that waits for its answer. */
-  const orders = shallowRef<readonly Sent[]>(o.online ? lastSent() : []);
-  function lastSent(): Sent[] {
-    try {
-      // The release before this one kept a single order.
-      const sent = [JSON.parse(notes.getItem(sentKey) || '[]')].flat() as (Partial<Sent> | null)[];
-      return sent.flatMap((s) =>
-        s?.commandId && s.epoch && s.encounter && s.choice ? [{ atMs: 0, ...s } as Sent] : [],
-      );
-    } catch {
-      return [];
-    }
-  }
-  const sentTo = (encounter: string) => orders.value.find((s) => s.encounter === encounter);
-  function sending(encounter: string, next?: Sent) {
-    orders.value = [...orders.value.filter((s) => s.encounter !== encounter), ...(next ? [next] : [])];
-    keepNote(notes, sentKey, orders.value.length ? JSON.stringify(orders.value) : '');
-  }
+  const orders = unansweredOrders<Sent>(notes, sentKey, (saved) => {
+    const s = saved as Partial<Sent> | null;
+    return s?.commandId && s.epoch && s.encounter && s.choice ? ({ atMs: 0, ...s } as Sent) : undefined;
+  });
+  const sentTo = (encounter: string) => orders.all().filter((s) => s.encounter === encounter);
+  /** The captain knows what came of it. */
+  const acknowledge = (encounter: string) => sentTo(encounter).forEach((s) => orders.drop(s.commandId));
   let pending = false;
   const waits = new Map<string, ReturnType<typeof growingWait>>();
-  /** What came of a choice whose page is closed. It waits its turn with the other news. */
+  /** What came of a choice whose page is closed. It is written down before the order that asks for it is forgotten. */
   async function announce(told: Told) {
     const { storyMoment } = await twice(() => import('./outlook'));
     const state = known.value?.state;
     const moment = state && storyMoment(told.encounter, told, state, clock.value?.now ?? Date.now());
-    if (moment) o.tell([moment]);
+    if (!moment) return;
+    o.tell([moment]);
+    acknowledge(told.encounter);
   }
   /** The server settled a choice and its answer never got here: a lost connection, or a reload. The same order brings the same receipt. */
   async function recover(now: number) {
     if (pending) return;
-    const sent = orders.value.find(({ encounter }) => {
+    const sent = orders.all().find(({ commandId, encounter }) => {
       if (o.reading() === encounter || !settled(encounter)) return false;
-      if (!waits.has(encounter)) waits.set(encounter, growingWait());
-      return waits.get(encounter)!.over(now);
+      if (!waits.has(commandId)) waits.set(commandId, growingWait());
+      return waits.get(commandId)!.over(now);
     });
     if (!sent) return;
-    waits.get(sent.encounter)!.begin(now);
-    await choose(sent.encounter, sent.choice).then(announce, () => undefined);
+    waits.get(sent.commandId)!.begin(now);
+    await choose(sent.encounter, sent.choice)
+      .then(announce)
+      .catch(() => undefined);
   }
   const settled = (encounter: string) => known.value!.state.done.some(([id]) => id === encounter);
   /** Reads what the server has now. A choice that it never got, and can no longer get, bars the others no more. */
@@ -311,8 +310,8 @@ export function useStories(o: {
     if (!o.online) return true;
     const begun = Date.now();
     if (!(await o.refetch())) return false;
-    for (const { encounter, atMs } of orders.value)
-      if (known.value && !settled(encounter) && begun - atMs >= GONE_MS) sending(encounter);
+    for (const { commandId, encounter, atMs } of orders.all())
+      if (known.value && !settled(encounter) && begun - atMs >= GONE_MS) orders.drop(commandId);
     return true;
   }
   /** A town in trouble thanks a captain with its sale, so no page of a story is open to say so. */
@@ -321,8 +320,9 @@ export function useStories(o: {
     if (!row || !engine.value || (clock.value?.now ?? Date.now()) - row[3] > FRESH_MS) return;
     void announce({ encounter: row[0], choice: row[1], end: row[2], silverMinor: 0, standing: 0, goods: {} });
   }
-  const unanswered = (encounter: string) => sentTo(encounter)?.choice;
+  const unanswered = (encounter: string) => sentTo(encounter)[0]?.choice;
   async function choose(encounter: string, choice: string): Promise<Told> {
+    const pirate = o.fleet() <= -steps.member;
     if (!o.online) {
       const { soloChoose, readSoloStory } = engine.value!;
       const { story, told, standing } = soloChoose(o.store, readSoloStory(o.store), here(), encounter, choice);
@@ -330,11 +330,19 @@ export function useStories(o: {
       o.standing(standing);
       o.cargo(mass(soloInventory(o.store).hold));
       const end = story.state.done.at(-1)![2];
-      return { encounter, choice, end, silverMinor: told.silverMinor, standing: told.standing, goods: told.goods };
+      return {
+        encounter,
+        choice,
+        end,
+        silverMinor: told.silverMinor,
+        standing: told.standing,
+        goods: told.goods,
+        pirate,
+      };
     }
-    const last = sentTo(encounter);
-    const order = last?.choice === choice ? last : { commandId: newCommandId(), epoch: epoch(), encounter, choice };
-    sending(encounter, { ...order, atMs: Date.now() });
+    const last = sentTo(encounter).find((s) => s.choice === choice);
+    const order = last ?? { commandId: newCommandId(), epoch: epoch(), encounter, choice };
+    orders.keep({ ...order, atMs: Date.now() });
     pending = true;
     try {
       const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', {
@@ -343,14 +351,21 @@ export function useStories(o: {
         encounter,
         choice,
       });
-      sending(encounter);
       const goods = Object.fromEntries(
         Object.entries(receipt).flatMap(([key, units]) => (key.startsWith('good:') ? [[key.slice(5), units]] : [])),
       ) as Record<string, number>;
-      return { encounter, choice, end: receipt.end, silverMinor: receipt.silverMinor, standing: receipt.change, goods };
+      return {
+        encounter,
+        choice,
+        end: receipt.end,
+        silverMinor: receipt.silverMinor,
+        standing: receipt.change,
+        goods,
+        pirate,
+      };
     } catch (e) {
       if (e instanceof OrderRefused) {
-        sending(encounter);
+        orders.drop(order.commandId);
         // It never arrived before the ship came back under a new epoch: nothing was taken, so it goes out anew.
         if (e.refusal.code === 'superseded' && order.epoch !== epoch()) return choose(encounter, choice);
       }
@@ -425,6 +440,7 @@ export function useStories(o: {
     announce,
     /** The choice that was sent here and has no answer yet: it can be asked for again. */
     unanswered,
+    acknowledge,
     look,
     wear,
     thank,

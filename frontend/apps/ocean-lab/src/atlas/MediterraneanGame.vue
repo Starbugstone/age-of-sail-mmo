@@ -446,6 +446,7 @@ const stories = useStories({
   refetch: () => captainLog.fetchLog(),
   cargo,
   standing: (value) => reputation.sync(value),
+  fleet: () => reputation.standing.value?.reputation ?? 0,
 });
 const clock = () => (online && game ? game.utcNow() : Date.now());
 const crisis = useCrisis({ online: services, store, now: clock });

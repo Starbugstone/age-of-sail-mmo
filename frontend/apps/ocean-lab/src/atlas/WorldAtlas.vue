@@ -1437,9 +1437,7 @@ onBeforeUnmount(() => {
                 : `He dives after a hunt and returns in ${restMin} minutes.`
             }}
           </small>
-          <small v-if="sharedSea">
-            Up to {{ hunt.area.maxParticipants }} ships. Crews that stay share what he brings.</small
-          >
+          <small v-if="sharedSea">Crews that stay share what he brings.</small>
           <small data-testid="hunt-reach">
             <ReachSign :reach="huntReach" /><br />{{ huntWords(huntReach) }}<br />{{ huntStory }}</small
           >

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** One story opened: the engraving, what is said, the choices with their stakes, and what came of it (docs/stories.md). */
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { serving, type Company } from '../company/companyRules';
 import LogInk from '../captainLog/LogInk.vue';
@@ -120,16 +120,33 @@ async function run(act: () => Promise<void>) {
     pending.value = false;
   }
 }
+let stopWaiting = () => {};
+/** A tab in the background has shown nothing yet. */
+function onceInSight(act: () => void) {
+  const look = () => {
+    if (document.hidden) return;
+    stopWaiting();
+    act();
+  };
+  stopWaiting = () => document.removeEventListener('visibilitychange', look);
+  document.addEventListener('visibilitychange', look);
+  look();
+}
+onBeforeUnmount(() => stopWaiting());
 const count = () => props.stories.means().then((m) => void (purse.value = m));
 const take = (choice: Choice) =>
   run(async () => {
     before.value = props.stories.state.value;
     const answer = await props.stories.choose(props.id, choice.id);
     // Closed while the answer was on its way: it is told as other news is.
-    if (!dialog.value?.open) return void props.stories.announce(answer);
+    if (!dialog.value?.open) return void props.stories.announce(answer).catch(() => undefined);
     told.value = answer;
     const row = props.stories.state.value?.done.find((d) => d[0] === props.id);
-    if (row) emit('shown', storyKey(row));
+    if (row)
+      onceInSight(() => {
+        emit('shown', storyKey(row));
+        props.stories.acknowledge(props.id);
+      });
     await nextTick();
     dialog.value?.scrollTo({ top: 0 });
     dialog.value?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
@@ -167,7 +184,7 @@ onMounted(() => {
   <dialog
     ref="dialog"
     class="scene m-paper"
-    :class="{ sighted: !!sight }"
+    :class="{ sighted: !!sight, over: !!told }"
     aria-labelledby="story-title"
     data-testid="story"
     @close="emit('close')"

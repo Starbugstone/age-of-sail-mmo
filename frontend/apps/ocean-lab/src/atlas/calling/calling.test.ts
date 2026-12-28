@@ -637,11 +637,36 @@ describe('the page', () => {
       expect(at.told[0]!.reward!.gains[1]!.what).toContain(callings.find((c) => c.id === calling)!.id.slice(0, 5));
     });
 
+    it('keeps asking for one hand-over after the next was paid', async () => {
+      const store = memoryStore();
+      const sent = await closed(store);
+      const next = paperOf('rope-samples');
+      const hand: TaskState = { rev: 8, now: { ...before.now!, ...next, key: 'the-next-paper' } };
+      answer = (body) => (body ? new TypeError('offline') : page(hand, after));
+      const at = open(true, store, () => 0, 12);
+      await sail(at, 25_000);
+      const paid = { ...after, rev: after.rev + 1 };
+      answer = (body) =>
+        (body as { offer?: string } | undefined)?.offer === 'the-next-paper'
+          ? { receipt: { total: 200 }, calling: { record: paid, task: { rev: 9, now: null } } }
+          : body
+            ? new TypeError('offline')
+            : page({ rev: 9, now: null }, paid);
+      expect(await at.order({ action: 'finish', offer: 'the-next-paper', end: 0 })).toBe(true);
+      await vi.waitFor(() => expect(at.told).toHaveLength(1));
+      answer = (body) => (body ? { receipt: { total: 490 } } : page({ rev: 9, now: null }, paid));
+      await sail(at, 300_000);
+      await vi.waitFor(() => expect(at.told).toHaveLength(2));
+      expect(at.told.map((m) => m.reward!.gains[0]!.what)).toEqual(['+2 silver', '+4.90 silver']);
+      expect(orders().at(-1)!.body).toEqual(sent);
+      expect(store.getItem(key)).toBe('');
+    });
+
     it('sends nothing from a note it cannot read', async () => {
       const order = { action: 'finish', offer: offer.key, end: 0 };
       for (const last of [undefined, null, {}, { task: before }, { record: { xp: 3 }, task: before }, { record: {} }]) {
         const store = memoryStore();
-        store.setItem(key, JSON.stringify({ commandId: 'a', epoch: 4, order, last, renown: 0 }));
+        store.setItem(key, JSON.stringify([{ commandId: 'a', epoch: 4, order, last, renown: 0 }]));
         requests.length = 0;
         answer = () => page({ rev: 6, now: null }, after);
         const at = open(true, store, () => 0, 12);

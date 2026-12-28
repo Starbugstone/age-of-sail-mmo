@@ -367,3 +367,13 @@ summary {
     margin-top: 0.5em;
   }
 }
+/* Held sideways, what the choice brought is on the first screen. */
+@media (max-height: 500px) {
+  .over figure,
+  .over :is(.kicker, .who) {
+    display: none;
+  }
+  .over header {
+    grid-column: 1 / -1;
+  }
+}

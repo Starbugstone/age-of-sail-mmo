@@ -147,6 +147,7 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
           refetch: async () => true,
           cargo: () => {},
           standing: () => {},
+          fleet: () => 0,
         }),
       );
       let told = '';

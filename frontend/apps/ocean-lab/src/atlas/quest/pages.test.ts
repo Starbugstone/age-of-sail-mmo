@@ -68,6 +68,11 @@ const promises =
 const temptations: Readonly<Record<string, string>> = {
   'sealed-offer': 'He offers you money to refuse a widow’s cargo, so that she loses her business.',
   'sealed-offer:take': 'Take the bribe',
+  'tunny-lease:text':
+    'The leases are on the table, his on both shores. He is delighted with you. He has a place for you to sign, as a witness, and a purse beside it so that you will not have to reach.',
+  // Two brothers disagree about what to do with a find.
+  'strange-net:text':
+    'The skipper wants it gone before dark. His brother wants to sell it for cannon. They would each like you to agree.',
   'house-again:refuse': 'Refuse, and give the bribe back',
   'scholar-hand:sell': 'Sell it to him',
   'glass-marseille:sell-secret': 'Sell his secret to a dealer',
@@ -105,6 +110,7 @@ describe('the pages of a story', () => {
       // The thanks of a town are told after its sale: no page asks for them.
       if (e.id === 'town-crisis') continue;
       check(e.id, e.title, e.ask, e.matters);
+      check(`${e.id}:text`, ...e.text);
       for (const c of e.choices)
         check(`${e.id}:${c.id}`, c.label, c.stake, ...c.ends.flatMap((end) => (end.then ? [end.then.task] : [])));
     }

@@ -159,6 +159,7 @@ describe('useStories', () => {
         refetch,
         cargo: vi.fn(),
         standing,
+        fleet: () => 0,
       }),
     )!;
   };
@@ -333,6 +334,8 @@ describe('useStories', () => {
     const sent = fetched.mock.calls.map(
       ([, init]) => JSON.parse((init as RequestInit).body as string) as { commandId: string; epoch: number },
     );
+    expect(book.unanswered('swimmer'), 'until the captain has seen what it brought').toBe('haul');
+    book.acknowledge('swimmer');
     expect(book.unanswered('swimmer')).toBeUndefined();
     expect(sent.map((o) => o.epoch)).toEqual([7, 7, 8]);
     expect(sent[1]).toEqual(sent[0]);
@@ -393,13 +396,40 @@ describe('useStories', () => {
     await expect(again.choose('swimmer', 'point')).rejects.toThrow();
     expect(orderOf(2), 'the same order, after a reload').toEqual(orderOf(0));
   });
-  it('reads the single order that the release before this one kept', async () => {
+  it('keeps what another tab still waits for', async () => {
     const store = memoryStore();
-    store.setItem(
-      'maestrale.captain.story.sent.v1.12',
-      JSON.stringify({ commandId: 'a', epoch: 7, encounter: 'swimmer', choice: 'point' }),
-    );
-    expect(mount(true, store).unanswered('swimmer')).toBe('point');
+    const [first, second] = [mount(true, store), mount(true, store)];
+    await at(reading(barcelona));
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    await expect(first.choose('swimmer', 'point')).rejects.toThrow();
+    const receipt = { encounter: 'lamps-1', choice: 'copy', end: 0, silverMinor: 0, change: 0 };
+    fetched.mockResolvedValueOnce(Response.json({ receipt }));
+    await second.choose('lamps-1', 'copy');
+    second.acknowledge('lamps-1');
+    const later = mount(true, store);
+    expect([later.unanswered('swimmer'), later.unanswered('lamps-1')]).toEqual(['point', undefined]);
+  });
+  it('asks again after a reload for a reward that was answered and never told', async () => {
+    const store = memoryStore();
+    const receipt = { encounter: 'swimmer', choice: 'point', end: 0, silverMinor: 40000, change: 3 };
+    fetched.mockImplementation(() => Promise.resolve(Response.json({ receipt })));
+    const first = mount(true, store);
+    await at(reading(barcelona));
+    passNews({ story: { version: 1, done: [], finds: {} } });
+    await first.choose('swimmer', 'point');
+    stop();
+    ship.value = undefined;
+    const book = mount(true, store);
+    passNews({ story: { version: 2, done: [row('swimmer', 'point')], finds: {} } });
+    let now = noon;
+    await at(reading(barcelona));
+    await settle(book);
+    await vi.waitFor(async () => {
+      await at(reading(barcelona, { utcMs: (now += 30_000) }));
+      expect(told).toHaveLength(1);
+    }, 5000);
+    expect(orderOf(1)).toEqual(orderOf(0));
+    expect(book.unanswered('swimmer')).toBeUndefined();
   });
   it('asks ever more seldom while no answer comes', async () => {
     const store = memoryStore();

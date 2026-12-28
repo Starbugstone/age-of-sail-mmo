@@ -161,6 +161,14 @@ describe('what a page says after a choice', () => {
       ['Sfax greets you warmly', false],
     ]);
     for (const { where } of list) expect(where).not.toBe('');
+    const pirates = brought({ ...settled, pirate: true }, land, land.ends[0]!, sfax);
+    expect(
+      pirates.find((g) => g.kind === 'standing'),
+      'a fleet of the other side loses by it',
+    ).toMatchObject({
+      what: 'Fleet standing +8, towards Merchants',
+      loss: true,
+    });
   });
   it('names the ornament of a choice, also when the page knew the choice before its answer', () => {
     const made = at({ done: [did('buoy-pilot', 'lantern')] });

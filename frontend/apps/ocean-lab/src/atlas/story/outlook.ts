@@ -167,6 +167,7 @@ interface Settled {
   readonly silverMinor: number;
   readonly standing: number;
   readonly goods: Readonly<Record<string, number>>;
+  readonly pirate?: boolean;
 }
 /** Everything a choice brought and cost as it was settled, and where the captain sees it. `earned`: an ornament that is new aboard. */
 export function brought(told: Settled, choice: Choice, end: End, port: string, earned?: string): Gain[] {
@@ -199,7 +200,7 @@ export function brought(told: Settled, choice: Choice, end: End, port: string, e
     gains.push(
       item(
         'standing',
-        told.standing,
+        told.pirate ? -told.standing : told.standing,
         standing(told.standing),
         'Beside your silver. It counts for all your own captains.' + (told.standing === nominal ? '' : ' ' + LIMITS),
       ),
