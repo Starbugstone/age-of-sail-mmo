@@ -25,7 +25,6 @@ import { useDuel } from './duel/useDuel';
 import DuelHelm from './duel/DuelHelm.vue';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
-import ShipsNearby from './ShipsNearby.vue';
 import { useFactionStanding } from './useFactionSignals';
 import FleetStanding from './FleetStanding.vue';
 import { carries, usePurse } from './usePurse';
@@ -140,6 +139,11 @@ const SeaInventory = helmWindow(
   'cargo list',
   () => import('./SeaInventory.vue'),
   () => (inventoryOpen.value = false),
+);
+const ShipsNearby = helmWindow(
+  'list of ships',
+  () => import('./ShipsNearby.vue'),
+  () => (contactsOpen.value = false),
 );
 const MarketBookDialog = helmWindow(
   'market book',
