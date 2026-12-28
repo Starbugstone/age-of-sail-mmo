@@ -72,9 +72,9 @@ final class CaptainQuery
             if (!$this->store->owns($captainId, $userId)) {
                 return null;
             }
-            $state = $this->store->snapshotOf($captainId);
+            [$state, $costs] = $this->store->snapshotWithCosts($captainId);
 
-            return null === $state ? null : $this->sheet($state, $this->store->costs($captainId));
+            return null === $state ? null : $this->sheet($state, $costs);
         });
     }
 

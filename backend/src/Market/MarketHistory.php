@@ -16,7 +16,7 @@ use Symfony\Contracts\Cache\ItemInterface;
  * Half-hourly price history (docs/economy.md#price-history). The cron samples every line once per
  * tick and writes a row only where the public price moved or captains traded since the previous
  * sample; a line without rows sits at its default. Settlement `*` holds the map average of a good,
- * balanced like the index's (MapAverage).
+ * balanced by trading role (MapAverage).
  * Prices come only from PortMarket::publicQuotes, so a change to how lines are priced changes the
  * history with it.
  *

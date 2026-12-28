@@ -30,6 +30,34 @@ final class PortMarket
     }
 
     /**
+     * With every listed food at the target tick, food() stops before the first landing.
+     *
+     * @param array<string,int>                               $ranks
+     * @param array<string,array<string,array<string,mixed>>> $rows
+     *
+     * @return array<string,\Closure(int):int>
+     */
+    private function forecasts(array $ranks, array $rows, int $now, ?string $only): array
+    {
+        if (null === $this->weather || (null !== $only && !in_array($only, FoodStores::IDS, true))) {
+            return [];
+        }
+        $tick = $this->rules->tick(intdiv($now, 1000));
+        $ports = [];
+        foreach ($ranks as $port => $rank) {
+            $lines = $this->rules->calmLines($port, $rank);
+            foreach (FoodStores::IDS as $good) {
+                if (isset($lines[$good]) && (int) ($rows[$port][$good]['tick'] ?? -1) !== $tick) {
+                    $ports[] = $port;
+                    break;
+                }
+            }
+        }
+
+        return $this->weather->departures($ports, $now);
+    }
+
+    /**
      * A single clock and one set of balances for both quotes and writes. The merchant
      * overlay is added only after the town has advanced its own stores.
      *
@@ -42,7 +70,7 @@ final class PortMarket
     private function project(string $port, int $rank, array $rows, int $nowMs, array $streams, ?string $only = null, ?array $forecasts = null, bool $lock = false): array
     {
         $tick = $this->rules->tick(intdiv($nowMs, 1000));
-        $forecasts ??= $this->weather?->departures([$port], $nowMs);
+        $forecasts ??= $this->forecasts([$port => $rank], [$port => $rows], $nowMs, $only);
         $pace = $forecasts[$port] ?? null;
         $food = null === $only || in_array($only, FoodStores::IDS, true) ? $this->rules->food($port, $rank, $tick, $rows, $pace) : [];
         $late = $food && $this->rules->events()->foodDelays($port, $rank, $tick, $tick + 1);
@@ -104,7 +132,9 @@ final class PortMarket
                 : $row;
         }
 
-        return $this->project($port, $rank, $rows, $now, $streams);
+        $forecasts = $historical ? $this->weather?->departures([$port], $now) : null;
+
+        return $this->project($port, $rank, $rows, $now, $streams, forecasts: $forecasts);
     }
 
     /**
@@ -146,34 +176,9 @@ final class PortMarket
         ) as $row) {
             $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
         }
-        $forecasts = $this->weather?->departures($ports, $now);
+        $forecasts = $this->forecasts($ranks, $rows, $now, $commodity);
         foreach ($ranks as $id => $rank) {
             yield $id => $this->project($id, $rank, $rows[$id] ?? [], $now, $streams[$id] ?? [], $commodity, $forecasts);
-        }
-    }
-
-    /**
-     * Every listed line on the map now, priced as the boards post it. One read of the stock table
-     * (only rows a trade or an admin has touched exist; the rest start from their defaults) and
-     * one pass over the whole timetable for the merchant calls.
-     *
-     * @param list<array{id:string,rank:int}> $ports
-     *
-     * @return \Generator<int,array{port:string,commodity:string,line:Line,basis:int}>
-     */
-    public function survey(array $ports): \Generator
-    {
-        $now = $this->nowMs();
-        $streams = $this->shipping->streams(null, $this->earliestCall($now), $now);
-        $rows = [];
-        foreach ($this->db->iterateAssociative('SELECT settlement_id, commodity_id, units, tick, merchant_flow, reserve_units, base_minor, recovery_units FROM port_stock') as $row) {
-            $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
-        }
-        $forecasts = $this->weather?->departures(array_column($ports, 'id'), $now);
-        foreach ($ports as $port) {
-            foreach ($this->project($port['id'], $port['rank'], $rows[$port['id']] ?? [], $now, $streams[$port['id']] ?? [], null, $forecasts) as $key => $listing) {
-                yield ['port' => $port['id'], 'commodity' => $key, 'line' => $listing['line'], 'basis' => $listing['stock']];
-            }
         }
     }
 
@@ -208,7 +213,7 @@ final class PortMarket
         foreach ($this->db->iterateAssociative($sql, $params, array_fill(0, count($params), ArrayParameterType::STRING)) as $row) {
             $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
         }
-        $forecasts = $this->weather?->departures(array_column($ports, 'id'), $now);
+        $forecasts = $this->forecasts(array_column($ports, 'rank', 'id'), $rows, $now, $commodity);
         foreach ($ports as $port) {
             $lines = $this->project($port['id'], $port['rank'], $rows[$port['id']] ?? [], $now, $streams[$port['id']] ?? [], $commodity, $forecasts);
             $calm = $this->rules->calmLines($port['id'], $port['rank']);
@@ -282,7 +287,7 @@ final class PortMarket
         $this->db->transactional(function () use ($admin, $id, $rank, $key, $revision, $seen, $stock, $target, $price, $recovery, $reset) {
             [$old, $now, $streams] = $this->lockRows($id, $rank, $key);
             $default = $old['line'];
-            $pace = $this->weather?->departures([$id], $now)[$id] ?? null;
+            $pace = $reset && in_array($key, FoodStores::IDS, true) ? ($this->weather?->departures([$id], $now)[$id] ?? null) : null;
             $rest = $reset ? ($this->rules->food($id, $rank, $old['tick'], [], $pace)[$key] ?? $this->rules->rest($id, $rank, $key, $old['tick'])) : 0;
             if ($revision !== $old['revision'] || $seen !== $old['stock']) {
                 throw new \DomainException('This market changed. Review the current stock and try again.');

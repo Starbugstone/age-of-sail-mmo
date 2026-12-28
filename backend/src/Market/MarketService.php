@@ -32,12 +32,15 @@ use Psr\Clock\ClockInterface;
 
 /**
  * @phpstan-import-type CaptainRow from CaptainStore
+ * @phpstan-import-type Costs from CaptainStore
  * @phpstan-import-type Line from MarketRules
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type Settlement from WorldMap
  * @phpstan-import-type Order from OrderRequest
  * @phpstan-import-type Candidate from MarketLeads
- * @phpstan-import-type Destinations from MarketIndex
+ *
+ * @phpstan-type Destination array{0:string,1:int,2:float,3:float,4:int,5:int,6:int,7:int,8:int,9:?int}
+ * @phpstan-type Destinations array{tick:int,goods:array<string,list<Destination>>}
  */
 final class MarketService
 {
@@ -162,7 +165,7 @@ final class MarketService
 
         $board = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port) {
             $captainId ??= $this->captains->activeId($userId);
-            $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
+            [$captain, $cost] = $this->captains->snapshotWithCosts($captainId);
             $local = $this->canInspect($captainId, $port);
             $stock = $lines = $quotes = [];
             $entry = !$local ? ($this->book->entries($userId, $id)[$id] ?? null) : null;
@@ -177,7 +180,6 @@ final class MarketService
                     $lines[$key] = [...$listing['line'], ...$stamp];
                 }
             }
-            $cost = null === $captain ? ['hold' => [], 'entrepot' => []] : $this->captains->costs($captain->id);
 
             return [
                 ...$stamp,
@@ -217,13 +219,13 @@ final class MarketService
         }
         [$listings, $captain, $costs] = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port, $entries): array {
             $captainId ??= $this->captains->activeId($userId);
-            $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
+            [$captain, $cost] = $this->captains->snapshotWithCosts($captainId);
 
             $listings = $this->canInspect($captainId, $port)
                 ? $this->market->listings($id, $port['rank'])
                 : array_map(static fn (array $item) => $item['listing'], $entries[$id]['snapshot'] ?? []);
 
-            return [$listings, $captain, null === $captain ? ['hold' => []] : $this->captains->costs($captain->id)];
+            return [$listings, $captain, $cost];
         });
         $hold = $captain->hold ?? [];
         $purse = $captain->purseMinor ?? $this->rules->grant();
@@ -357,7 +359,7 @@ final class MarketService
         }
         $ship = $this->movement->lock($captain['id']);
         $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
-        $state = $this->captains->loadLocked($captain, $account['name']);
+        [$state, $costs] = $this->captains->loadLockedWithCosts($captain, $account['name']);
         $id = $port['id'];
         $commodity = $order['commodity'];
         $now = $this->clock->now()->setTimezone($utc);
@@ -397,7 +399,6 @@ final class MarketService
 
             return $result['receipt'];
         }
-        $costs = $this->captains->costs($state->id, lock: true);
         if ($fishing) {
             $rules = $this->data->fishing();
             $cast = $ship['cast_ms'];
@@ -708,12 +709,14 @@ final class MarketService
         return $this->spendAtSea($state, $effects, $key, 'toll', $now, $duel);
     }
 
-    /** A sale to an outpost. The caller holds the captain, ship and inventory locks.
+    /** A sale to an outpost. The caller holds the captain, ship and inventory locks and read the costs under them.
+     * @param Costs $costs
+     *
      * @return array<string,mixed>
      */
-    public function settleProvisions(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    public function settleProvisions(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now, array $costs): array
     {
-        return $this->spendAtSea($state, $effects, $key, 'outpost', $now);
+        return $this->spendAtSea($state, $effects, $key, 'outpost', $now, costs: $costs);
     }
 
     /** What a story's choice cost and gave. The caller holds the captain, ship and inventory locks.
@@ -753,11 +756,13 @@ final class MarketService
     }
 
     /** @param array<string,mixed>|null $duel
+     * @param Costs|null $costs
+     *
      * @return array<string,mixed>
      */
-    private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now, ?array $duel = null): array
+    private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now, ?array $duel = null, ?array $costs = null): array
     {
-        $costs = $this->captains->costs($state->id, lock: true);
+        $costs ??= $this->captains->costs($state->id, lock: true);
         $result = $this->apply($state, $effects, $key, $kind, $now, $duel);
         if ($effects->cargoDeltas) {
             $this->updateLoad($result['state'], $now);

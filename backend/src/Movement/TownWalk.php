@@ -31,10 +31,13 @@ final class TownWalk
     }
 
     /** @param array<string,mixed>|null $old
+     * @param-out bool $walking
+     *
      * @return array<string,mixed>|null
      */
-    public function advance(?array $old, mixed $order, int $now): ?array
+    public function advance(?array $old, mixed $order, int $now, ?bool &$walking = null): ?array
     {
+        $walking = false;
         // A ship lying off an outpost has nowhere to walk. Making sail ends the visit.
         if (isset($old['outpost'])) {
             return $old;
@@ -75,6 +78,7 @@ final class TownWalk
             if ($length < 1e-8) {
                 continue;
             }
+            $walking = true;
             // A lost response can leave the client's first corner behind a wall.
             // Report the accepted point and let the next poll route from there.
             if (!$district->clear($x, $z, $dx, $dz)) {

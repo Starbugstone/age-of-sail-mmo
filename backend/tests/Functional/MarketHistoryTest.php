@@ -193,13 +193,44 @@ final class MarketHistoryTest extends WebCase
         self::assertSame([$tick], array_map('intval', $this->db()->fetchFirstColumn('SELECT tick FROM market_history_tick')));
     }
 
+    public function testHistoryQuotesMatchTheBrowserMapAverages(): void
+    {
+        static::mockTime('2026-12-15 12:00:00 UTC');
+        $parity = json_decode((string) file_get_contents(static::getContainer()->getParameter('app.shared_data_dir').'/economy/market-parity.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $map = new MapAverage();
+        $lines = 0;
+        foreach ($this->market()->publicQuotes($this->ports()) as ['port' => $port, 'commodity' => $good, 'quote' => $quote]) {
+            $map->add($good, $this->rules()->side($port, $good), ['mid' => intdiv($quote['buy'] + $quote['sell'], 2)]);
+            ++$lines;
+        }
+        self::assertSame(6923, $lines);
+        $averages = [];
+        foreach ($map->goods() as $good) {
+            $averages[$good] = ['average' => $map->mean($good, 'mid'), 'ports' => $map->ports($good)];
+        }
+        self::assertEquals($parity['averages'], $averages);
+    }
+
     public function testTheCronRecordsTheSampleAndReportsIt(): void
     {
         static::mockTime('2026-12-13 12:05:00 UTC');
         $this->stock(self::BURANO, 'grain', units: 11, tick: 0, reserve: 27, base: 512);
         $cron = new CommandTester((new Application(self::$kernel ?? self::bootKernel()))->find('app:cron:run'));
+        /** @var DebugDataHolder $holder */
+        $holder = static::getContainer()->get('doctrine.debug_data_holder');
+        $holder->reset();
         $cron->execute([]);
         $cron->assertCommandIsSuccessful();
+        $surveys = [];
+        foreach ($holder->getData() as $queries) {
+            foreach ($queries as $query) {
+                if (preg_match('/ FROM port_stock$/', $query['sql'])) {
+                    $surveys[] = $query['sql'];
+                }
+            }
+        }
+        self::assertCount(1, $surveys, 'Only the history sample reads the whole market.');
+        self::assertStringNotContainsString('Market index', $cron->getDisplay());
         self::assertSame(1, preg_match('/Market history: tick \d+, \d+ lines sampled, (\d+) rows written, 0 pruned in \d+ ms\./', $cron->getDisplay(), $written));
         $cron->execute([]);
         self::assertStringContainsString('Market history: this tick is already recorded.', $cron->getDisplay());

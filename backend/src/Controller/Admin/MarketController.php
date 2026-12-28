@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\User;
-use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use App\Market\PortMarket;
 use App\World\WorldMap;
@@ -38,7 +37,7 @@ final class MarketController extends AbstractController
     }
 
     #[Route('/{port}/{key}', name: 'admin_markets_save', requirements: ['port' => 'gn-[0-9]{1,10}', 'key' => '[a-z-]{1,32}'], methods: ['POST'])]
-    public function save(string $port, string $key, Request $request, #[CurrentUser] User $admin, WorldMap $world, PortMarket $markets, MarketIndex $index): Response
+    public function save(string $port, string $key, Request $request, #[CurrentUser] User $admin, WorldMap $world, PortMarket $markets): Response
     {
         $town = $world->settlement($port) ?? throw $this->createNotFoundException();
         $data = $request->getPayload();
@@ -49,11 +48,7 @@ final class MarketController extends AbstractController
         }
         try {
             $markets->adjust($admin, $town, $key, $rev, $seen, $data->getInt('stock', -1), $data->getInt('target', -1), $data->getInt('price', -1), $data->getInt('recovery', -1), 'reset' === $data->getString('action'));
-            // The index is a half-hourly snapshot; an admin edit rebuilds it at once.
             $this->addFlash('success', sprintf('Updated %s in %s.', str_replace('-', ' ', $key), $town['name']));
-            if (!$index->forget()) {
-                $this->addFlash('error', 'The map index could not be refreshed: it shows the old price until the next half hour.');
-            }
         } catch (\DomainException $e) {
             $this->addFlash('error', $e->getMessage());
         }

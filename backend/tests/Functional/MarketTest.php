@@ -7,13 +7,13 @@ namespace App\Tests\Functional;
 use App\Captain\CaptainStore;
 use App\Economy\LedgerAudit;
 use App\Market\CostBasis;
-use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use App\Market\MarketService;
 use App\Market\PortMarket;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class MarketTest extends WebCase
@@ -291,6 +291,49 @@ final class MarketTest extends WebCase
         self::assertSame(0, $activity->report($account, $start + 2, 45)['buy']);
     }
 
+    public function testSnapshotsAndLockedTradesReadCargoOnceInTheirOwnTransaction(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $user = $this->user('Cargo clerk');
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        $id = (int) $user->getId();
+        $store = static::getContainer()->get(CaptainStore::class);
+        $market = static::getContainer()->get(MarketService::class);
+        $captain = $store->activeId($id);
+        self::assertNotNull($captain);
+        /** @var DebugDataHolder $holder */
+        $holder = static::getContainer()->get('doctrine.debug_data_holder');
+        $holder->reset();
+        $order = ['commodity' => 'grain', 'units' => 1, 'side' => 'buy', 'maxTotal' => 990, 'epoch' => 1];
+        $receipt = $market->trade($id, $captain, 'gn-3164603', 'cargo-snapshot-001', $order);
+        $sql = array_column(array_values($holder->getData())[0], 'sql');
+        $reads = array_values(array_filter($sql, static fn (string $q): bool => str_contains($q, 'FROM captain_cargo')));
+        self::assertCount(1, $reads);
+        self::assertStringContainsString('ORDER BY store, commodity_id FOR UPDATE', $reads[0]);
+        self::assertSame($receipt, $market->trade($id, $captain, 'gn-3164603', 'cargo-snapshot-001', $order));
+
+        foreach (['hold' => 0, 'entrepot' => null] as $location => $cost) {
+            $this->db()->insert('captain_cargo', ['captain_id' => $captain, 'store' => $location, 'commodity_id' => 'wine', 'units' => 2, 'cost_minor' => $cost]);
+        }
+        foreach (['board', 'leads'] as $method) {
+            $holder->reset();
+            $reply = $market->$method($id, $captain, 'gn-3164603');
+            $sql = array_column(array_values($holder->getData())[0], 'sql');
+            self::assertCount(1, array_filter($sql, static fn (string $q): bool => str_contains($q, 'FROM captain_cargo')));
+            self::assertStringNotContainsString('SAVEPOINT', implode("\n", $sql));
+            if ('board' === $method) {
+                self::assertSame(0, $reply['cost']['hold']->wine);
+                self::assertSame(['wine' => null], (array) $reply['cost']['entrepot']);
+            }
+        }
+        $holder->reset();
+        self::assertSame(['grain' => 1, 'wine' => 2], $store->snapshotOf($captain)?->hold);
+        $sql = array_column(array_values($holder->getData())[0], 'sql');
+        self::assertStringContainsString('START TRANSACTION', $sql[0]);
+        self::assertStringContainsString('COMMIT', end($sql));
+    }
+
     public function testOrdersAreLocalAtomicSharedAndReplayable(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
@@ -503,36 +546,11 @@ final class MarketTest extends WebCase
         self::assertSame($ledger, array_slice($db->fetchAllAssociative('SELECT * FROM ledger_entry WHERE captain_id = ? ORDER BY id', [$captain]), 0, count($ledger)));
     }
 
-    public function testTheMapIndexMatchesTheBrowserAndHearsNearbyShortages(): void
+    public function testBoardsWithholdGlobalPricesAndNews(): void
     {
-        // The browser pins the index at this moment, merchant calls included (tradeIndex.test.ts).
-        $clock = static::mockTime('2026-12-15 12:00:00 UTC');
-        /** @var Connection $db */
-        $db = static::getContainer()->get('doctrine.dbal.default_connection');
-        /** @var array{averages: array<string, array{average: int, ports: int}>} $parity */
-        $parity = json_decode((string) file_get_contents(static::getContainer()->getParameter('app.shared_data_dir').'/economy/market-parity.json'), true, 32, \JSON_THROW_ON_ERROR);
-        self::assertEquals($parity['averages'], static::getContainer()->get(MarketIndex::class)->build()['goods']);
-
-        // Chioggia's glass down to a fifth of its reserve: a shortage that Venice hears about.
-        $rules = static::getContainer()->get(MarketRules::class);
-        $tick = $rules->tick($clock->now()->getTimestamp());
-        $target = $rules->lines('gn-3178784', 3, $tick)['glass']['target'];
-        $index = static::getContainer()->get(MarketIndex::class);
-        $cached = $index->snapshot();
-        $db->insert('port_stock', ['settlement_id' => 'gn-3178784', 'commodity_id' => 'glass', 'units' => intdiv($target, 5), 'tick' => $tick]);
-        self::assertSame($cached, $index->snapshot(), 'One survey serves the whole tick.');
-        $index->forget();
-        self::assertSame('short', $index->snapshot()['notable'][0]['kind'], 'An admin edit drops the cached survey.');
         $this->client->loginUser($this->user('Rumour Monger'));
-        $this->client->request('GET', self::VENICE);
-        $board = $this->json()['board'];
+        $board = $this->board();
         self::assertSame([], $board['news']);
         self::assertArrayNotHasKey('index', $board);
-        $snapshot = $index->snapshot();
-        $news = $index->news($snapshot, 'gn-3164603');
-        self::assertSame(['port' => 'gn-3178784', 'name' => 'Chioggia', 'commodity' => 'glass', 'kind' => 'short'], array_diff_key($news[0], ['km' => 0]));
-        self::assertLessThan(40, $news[0]['km']);
-        self::assertGreaterThan($parity['averages']['glass']['average'], $snapshot['goods']['glass']['average']);
-        self::assertSame($parity['averages']['grain'], $snapshot['goods']['grain']);
     }
 }
