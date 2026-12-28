@@ -107,18 +107,20 @@ final class CaptainStores
         $key = CommandKey::of('server:stores:'.$seen, 'admin_stores', ['purseMinor' => $purseMinor, 'hold' => $hold]);
         $db = $this->captains->connection();
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
-        $this->pilot->catchUp($captainId, self::CATCH_UP_SECONDS);
-        for ($attempt = 1;; ++$attempt) {
-            try {
-                return $db->transactional(fn (): bool => $this->apply($admin, $user, $captainId, $seen, $purseMinor, $hold, $key));
-            } catch (RetryableException) {
-                // A conflict while the audit row was written closes the entity manager.
-                if ($attempt >= self::ATTEMPTS || !$this->em->isOpen()) {
-                    throw new MarketRefusal('busy', 'This captain was busy, so nothing was changed. Try again.', 503);
+        try {
+            $this->pilot->catchUp($captainId, self::CATCH_UP_SECONDS);
+            for ($attempt = 1;; ++$attempt) {
+                try {
+                    return $db->transactional(fn (): bool => $this->apply($admin, $user, $captainId, $seen, $purseMinor, $hold, $key));
+                } catch (RetryableException) {
+                    // A conflict while the audit row was written closes the entity manager.
+                    if ($attempt >= self::ATTEMPTS || !$this->em->isOpen()) {
+                        throw new MarketRefusal('busy', 'This captain was busy, so nothing was changed. Try again.', 503);
+                    }
                 }
-            } catch (MovementException $e) {
-                throw new MarketRefusal($e->errorCode, 'Nothing was changed. '.$e->getMessage(), $e->status);
             }
+        } catch (MovementException $e) {
+            throw new MarketRefusal($e->errorCode, 'Nothing was changed. '.$e->getMessage(), $e->status);
         }
     }
 
@@ -140,7 +142,7 @@ final class CaptainStores
             $this->voyages->lock($ship['id']);
             if (0 === $captain['revision'] && MarketService::HULL !== $ship['hull_id']) {
                 // Before the first trade a ship can be a trial hull, which this change would swap for the captain's own at sea.
-                throw new MarketRefusal('trial_hull', 'This captain is trying out another ship and has not traded yet. Save again after their first trade.');
+                throw new MarketRefusal('trial_hull', 'This captain is trying out another ship and has not traded yet. Save again once they have joined with their own ship.');
             }
         }
         $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));

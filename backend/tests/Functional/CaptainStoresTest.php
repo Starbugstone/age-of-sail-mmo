@@ -69,6 +69,15 @@ final class CaptainStoresTest extends WebCase
             $this->db()->update('action_receipt', ['response' => $stated], ['command' => 'admin_stores']);
         }
         self::assertSame('', $audit());
+
+        // A change of cargo alone states the purse too.
+        $this->save(['hold[grain]' => '5', 'hold[glass]' => '2']);
+        self::assertSame('', $audit());
+        $last = "WHERE command = 'admin_stores' ORDER BY id DESC LIMIT 1";
+        $this->db()->executeStatement("UPDATE action_receipt SET response = JSON_SET(response, '$.purseMinor', 1) $last");
+        self::assertStringContainsString('does not match its ledger lines', $audit());
+        $this->db()->executeStatement("UPDATE action_receipt SET response = JSON_SET(response, '$.purseMinor', 40000) $last");
+        self::assertSame('', $audit());
         $line = "FROM ledger_entry WHERE account = 'hold' AND asset = 'grain' AND counterparty = 'admin'";
         $row = $this->db()->fetchAssociative('SELECT * '.$line);
         self::assertIsArray($row);
@@ -148,6 +157,24 @@ final class CaptainStoresTest extends WebCase
         $this->client->request('GET', $this->page);
         $this->save(['hold[grain]' => '1200']);
         self::assertSelectorTextContains('.notice.error', 'trying out another ship');
+        self::assertSame([0, []], $this->stores());
+    }
+
+    public function testAShipWhoseCourseCannotBeFollowedIsRefusedInWords(): void
+    {
+        $this->client->loginUser($this->player);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        $actor = (int) $this->json()['plan']['actorId'];
+        $this->moveToIonian($actor);
+        $this->postJson('/api/v1/movement/voyage', ['epoch' => 1, 'commandId' => 'stores-voyage-0002', 'waypoints' => [['x' => 220600, 'z' => -56410]]]);
+        self::assertResponseIsSuccessful();
+        $this->db()->executeStatement("UPDATE movement_actor SET hull_id = 'retired-hull', lease_until_ms = 1 WHERE id = ?", [$actor]);
+        $this->db()->executeStatement("UPDATE movement_voyage SET hull_id = 'retired-hull' WHERE actor_id = ?", [$actor]);
+
+        $this->client->loginUser($this->admin);
+        $this->client->request('GET', $this->page);
+        $this->save(['hold[grain]' => '12']);
+        self::assertSelectorTextContains('.notice.error', 'Nothing was changed.');
         self::assertSame([0, []], $this->stores());
     }
 
