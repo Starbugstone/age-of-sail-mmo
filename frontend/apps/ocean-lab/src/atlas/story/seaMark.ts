@@ -48,7 +48,8 @@ export class SeaMark {
     this.halfPx = 0;
   }
 
-  project(mark: Marked | undefined, pos: Vec2, origin: Vec2, heightM = 7) {
+  /** Whether the sign can be seen. */
+  project(mark: Marked | undefined, pos: Vec2, origin: Vec2, heightM = 7): boolean {
     const away = mark?.at ? Math.hypot(mark.at.x - pos.x, mark.at.z - pos.z) : Infinity;
     if (!mark?.at || away > REACH_M) return this.hide();
     if (this.viewport.width < 2 || this.viewport.height < 2) this.resize();
@@ -73,9 +74,11 @@ export class SeaMark {
     this.halfPx ||= this.label.offsetWidth / 2 + 6;
     const inside = Math.max(this.halfPx, Math.min(this.viewport.width - this.halfPx, x));
     this.label.style.transform = `translate3d(${inside.toFixed(1)}px, ${Math.max(TOP_PX, y).toFixed(1)}px, 0) translate(-50%, -100%)`;
+    return true;
   }
-  hide() {
+  hide(): false {
     if (!this.label.hidden) this.label.hidden = true;
+    return false;
   }
   dispose() {
     this.label.remove();

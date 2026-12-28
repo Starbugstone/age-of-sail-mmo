@@ -66,6 +66,7 @@ export function practiceScene(kind: PracticeKind, marker: HTMLElement, paused: (
       windSpeedMs: 5.1,
       paused: true,
       hud: true,
+      mark: null,
     },
   };
 }

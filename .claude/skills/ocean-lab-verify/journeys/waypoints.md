@@ -3,7 +3,7 @@
 ## The Mediterranean game
 
 **Run:** `$S/run.sh journeys journeys-navigation journeys-camera`
-and `$S/unit.sh apps/ocean-lab/src/atlas/course.test.ts`. Read state with `window.__maestrale.inspect()`
+and `$S/unit.sh atlas/course.test courseLight`. Read state with `window.__maestrale.inspect()`
 (`atlas/sailing.ts`): ship, active `target`, remaining `legs` and `arrow` (`visible`, `marks`,
 `bearingRad`, `ring`, `label`).
 
@@ -11,7 +11,7 @@ and `$S/unit.sh apps/ocean-lab/src/atlas/course.test.ts`. Read state with `windo
 | --- | --- |
 | Tap water on the minimap, then **Cancel** | The course line (test id `course`) reads "Bound for …" with **Pause** and **Cancel**, then clears. Under SwiftShader at load 16 a HUD change can take 4 s. |
 | **M**, **Find ship**, tap water 942 m east and 825 m south of the ship, then **Set course** | A tap only selects the water. **Set course** plots it and leaves the chart open; close it with **M** or **Close**. The target is within 3 chart pixels. `legs` equals `[target]`. A solo voyage waits while the chart is open. |
-| Look at the sea | `arrow.visible`, more than five chevrons, bearing within 2° of ship-to-target, ring on the target. `arrow.label.text` reads "Waypoint · 0.xx nm". The on-screen label shows the title and distance separately. |
+| Look at the sea | `arrow.visible`, more than five chevrons, bearing within 2° of ship-to-target, the buoy (`ring`) on the target. `arrow.label.text` reads "Waypoint · 0.xx nm". The on-screen label shows the title and distance separately. |
 | Look at the minimap, then reopen the chart | A numbered cream stop with a red ring at the target and red dashes at the leg midpoint on both. |
 | Wait | The heading error to the target falls by more than 20°. |
 | Click the 3D sea, then **H** twice | The target changes and the chevrons follow it. **H** hides the chevrons and the label, and **H** again shows them. |
