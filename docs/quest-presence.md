@@ -30,3 +30,30 @@ The sign reads **New** or **Waiting for you** to a screen reader. A name or role
 - The people use the town’s wardrobe, skeletons and greetings. The board is original geometry made with the town’s masonry tools. The scene releases each model and its contact shadow when the errand goes away. Doors, signs and figures give no authority to make a choice or collect silver. They open the same pages and send the same orders as the cards.
 
 [Placement tests](../frontend/apps/ocean-lab/src/port/meetings.test.ts) check four visitors in every town and an outfit for each quay encounter and patron. The [commission journey](../frontend/e2e/journeys-commissions.spec.ts) follows a paper from the board in Venice to the clerk in Marghera. The [quest journey](../frontend/e2e/journeys-quests.spec.ts) strips the wreck, watches her go down and finds her owner in Venice.
+
+## How far it reaches
+
+Every mission carries a sign with its words: on its page, on the paper in hand, on the tracker and beside each open goal of the log.
+
+| Sign | Words | Missions |
+| --- | --- | --- |
+| One person | **A personal matter** | Stories, commissions, goals, and the Kraken of a solo voyage |
+| A town | **A matter for the town** | Town crises: what the town pays, asks and keeps changes for whoever trades there |
+| A compass rose | **An event for the whole sea** | The Kraken of the shared sea, one fight for everybody who sails there |
+
+[`reach.ts`](../frontend/apps/ocean-lab/src/atlas/quest/reach.ts) works the level out from the effects that the rules allow, and nobody writes it beside a mission. Each kind of effect has a rating. A new kind does not compile without one, and `reach.test.ts` fails on data that carries an unrated effect. So a mission that one day changes a town says so by itself, and none can claim more than it does.
+
+The sentence beside the sign differs between a solo voyage and the shared sea ([`reachWords.ts`](../frontend/apps/ocean-lab/src/atlas/quest/reachWords.ts)). How much a mission means to its people is another question, and **What is at stake** answers it.
+
+## The reward
+
+No page, slip, chart card or label tells what a mission brings before it is done: no silver, goods, experience, renown, ornament, pennant, standing or friend. It does tell what the captain pays or brings, what may be lost, by when, and that a result is uncertain. Market prices are trade and stay in sight. `pages.test.ts` renders every one of those pages and fails on a gain.
+
+Once a mission is settled a sheet shows what was done, each gain with its amount and where to find it, and what comes next. A step that brings nothing says that it is done and what follows. A story tells it on its own page.
+
+- **The figures are the settled ones:** the receipt of the server, or the save of a solo voyage. After a lost answer the page sends the same order again, which is answered with the same receipt and pays nothing twice.
+- **It waits.** [`rewards.ts`](../frontend/apps/ocean-lab/src/atlas/quest/rewards.ts) writes a reward down in this browser before showing it. A fight, a berthing, a reload or a closed tab only delays it. After 1.2 seconds on the screen it counts as seen.
+- **It is shown once.** The first tab that shows it takes it from the others.
+- **It stays** until the captain puts it away with its button or **Escape**. Several rewards come one after another.
+- **Settled on another device,** a commission is told here without its amount: the server's record says that it was paid, not how much.
+- **A guest's** rewards end with the page.

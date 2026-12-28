@@ -950,3 +950,15 @@ A captain sent to a wreck found a label over empty water, and it went out as the
 The scenes are client-side scenery built from ships and painters that the game already had, so they add no download of art and nothing for the server to keep. The cost is that a scene belongs to one captain. Two ships side by side do not see each other's wreck, and nobody can run into one. Making it solid would mean the server placing it for everyone, which is a different feature.
 
 The page used to open from 450 m, where a small boat is a few pixels. It now opens from 200 m. The rule on the server stays at 690 m, so no order that was accepted before is refused now.
+
+## 2026-12-28 · A mission says why it matters, and what it brought only afterwards
+
+Missions read like price lists. Each choice stood beside its silver, chance and standing, while the reason somebody asked was one tap away. Now the story comes first, with [what is at stake](stories.md#what-a-page-says) for its people and [how far the outcome reaches](quest-presence.md#how-far-it-reaches). [What it brought](quest-presence.md#the-reward) is told when it is settled, on a sheet that stays until it is put away.
+
+Costs, risks and deadlines remain in sight before the choice, so a captain is never surprised by a bill. Where hiding the gain would leave two ends looking alike although they do not pay the same, the page says that they differ.
+
+The reach is worked out from the effects that the rules allow. Written by hand it would soon flatter: today only a town crisis and the shared Kraken touch anybody but the captain.
+
+The texts changed their limits on purpose. A story's `brief` of 150 characters became `matters` of the same length, because the account in `text` is now on the page. A commission gained `before` (320) and `matters` (140), which load with the page and not with the game.
+
+The server and its rules are unchanged. It keeps no list of what each commission paid, so that history belongs to one browser. Keeping it for the captain on every device would need a column or a read of the receipts.
