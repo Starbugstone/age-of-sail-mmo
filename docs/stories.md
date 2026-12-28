@@ -27,7 +27,7 @@ An encounter marked `pool` turns up by itself where its `when` allows. Any other
 
 ## What a page says
 
-A captain should know who asks for what, why it matters, and what each answer takes. Every page therefore has the same parts in the same order. It names no gain before the choice, only that the outcome is uncertain where it is ([the reward](quest-presence.md#the-reward)).
+A captain should know who asks for what, why it matters, and what each answer takes. Every page therefore has the same parts in the same order. It names no gain before the choice, only which fleets will like it and that the outcome is uncertain where it is ([the reward](quest-presence.md#the-reward)).
 
 | Part | Says | Comes from |
 | --- | --- | --- |
@@ -38,6 +38,7 @@ A captain should know who asks for what, why it matters, and what each answer ta
 | **What is at stake** (`matters`) | What the people in it stand to lose | Written |
 | Each choice | Its name, and in one sentence what it means for the people in the story (`stake`) | Written |
 | **It costs**, **Later**, **Then** | The price, a promise with its place, deadline and the cost of being late, and how long no other story comes | Worked out |
+| **Standing** | Which fleets the choice pleases and which it annoys, without a number. A gain with one side is a loss to a captain of the other. | Worked out |
 | **Outcome uncertain** | That it may fall more than one way, and what is lost if it goes badly | Worked out |
 | Why a choice is closed | "You are short of 2 olive oil", "You have no surgeon aboard." | Worked out, or `needs.missing` |
 | **How far it reaches**, **If you decide later** | That no town and no other player is affected; how long they wait, and what a late promise costs | Worked out |
@@ -50,7 +51,8 @@ How to write one:
 - Titles, asks and choices use common words. Give a title that says what happens, not a riddle.
 - `ask` has at most 120 characters, `matters` 150 and `stake` 90, in sentences of at most 19 words. A test refuses more.
 - `matters` says what is at stake for the people in the story, not for the captain. It must hold for every choice.
-- Write no number, price, chance or reward by hand. In `ask`, `text`, `matters`, `label` and `stake`, do not name or hint at a gain. Do say what may be lost.
+- Write no number, price, chance or reward by hand. Do say what may be lost.
+- `ask`, `matters`, `label`, `stake` and `task` never say or hint that a choice pays or gives something. Pay for work, thanks in coin and a gift to come are all told afterwards. The one exception: where taking the money is the moral choice, such as a bribe or a purse for silence, the offer may be named. Never name its amount, and never offer it as pay for helping. `pages.test.ts` looks for the words of payment in every such line and holds the short list of bribes that may use them.
 - Times are real hours and days, and are called so.
 
 ## Rules
@@ -62,7 +64,7 @@ One set of pure rules is written twice: [`storyRules.ts`](../frontend/apps/ocean
 - **At sea** the scene lies 700 to 1,000 m ahead in open water. The page opens it within 200 m, where the ship can see it. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
 - **Promises** wait in the captain's threads. A few expire, and then somebody has something to say about it at the next quay.
 - **Sights** need a ship at rest within 1,500 m of a landmark or 2,500 m of a place of note, or docked there.
-- **Standing** from all stories together stays within ±15 per fleet. The choices of all its captains, in the order they were made, count towards the one limit. The server tells a page when the other captains' choices moved it (`others`), so the preview and the log say what a choice really moves. A page asks again when a story opens, and the choices wait for the answer. When none comes, the page says that standing may move by less than shown. If the answer to a choice was lost and the story is opened again, the other choices are barred, and the one that was made stays open on that page: the server answers it again with what came of it, and takes nothing twice. On any other page it is barred too, and the log tells what came of it. The preview and the log leave out the other limit, the fleet's whole standing between −100 and 100, so near it a choice moves less than they say. What the page shows after the choice is what the server settled. The log works out older choices under today's rule, so one made when each captain had their own limit can show less than it moved then. Choices of the same millisecond count from the fewest points to the most.
+- **Standing** from all stories together stays within ±15 per fleet. The choices of all its captains, in the order they were made, count towards the one limit. The server tells a page when the other captains' choices moved it (`others`), so the preview and the log say what a choice really moves. A page asks again when a story opens, and the choices wait for the answer. When none comes, the page says that standing may not move as it says. If the answer to a choice was lost, that page keeps the other choices barred. The one that was made stays open: the server answers it again with what came of it, and takes nothing twice. Opening the story again asks the server first ([failures](#failures-and-rollback)). The preview and the log leave out the other limit, the fleet's whole standing between −100 and 100, so near it a choice moves less than they say. What the page shows after the choice is what the server settled. The log works out older choices under today's rule, so one made when each captain had their own limit can show less than it moved then. Choices of the same millisecond count from the fewest points to the most.
 
 ### The silver budget
 
@@ -102,10 +104,11 @@ A choice is one transaction. It locks fleet standing first when the choice can m
 
 ### Failures and rollback
 
-- A refusal or a lost connection changes nothing. The browser keeps the order number until there is an answer, also over a reload. Once the log shows that the choice was settled, the page sends the same order again, gets the first receipt and tells what it brought.
+- A refusal or a lost connection changes nothing. The browser keeps the order number until there is an answer, also over a reload. Once the log shows that the choice was settled, the page sends the same order again, gets the first receipt and tells what it brought. Each story keeps its own order, so a second choice does not lose the first.
+- An order that never arrived must not close a story for ever. When the story is opened again and a reading begun at least 15 seconds after the order still shows it undecided, the order is given up and every choice is free. By then the order can no longer arrive.
 - Two tabs that choose at once queue on the captain row. The second finds the encounter gone.
 - A hold that could not take the largest possible end refuses the choice before the draw, so a refusal never tells the end.
-- A lost answer shows as a version gap. The page reads log and stories again. After a choice without an answer it does so every 20 seconds until it is told.
+- A lost answer shows as a version gap. The page reads log and stories again. A repeat that fails waits 20 seconds, then twice as long each time, up to five minutes.
 - The migration adds one table. The previous release runs on it, but its ledger audit does not know `story` receipts and would report them. `down()` drops choices, sights and ornaments. Silver, goods and standing stay, with their receipts. After a later `up()` a captain starts the stories again, and the audit reports a story that pays a second time.
 
 ## On the ship

@@ -38,8 +38,10 @@ Every mission carries a sign with its words: on its page, on the paper in hand, 
 | Sign | Words | Missions |
 | --- | --- | --- |
 | One person | **A personal matter** | Stories, commissions, goals, and the Kraken of a solo voyage |
+| Two sails | **A hunt shared by several crews** | The Kraken of the shared sea: up to eight crews fight him together, and nothing changes for those who were not there |
 | A town | **A matter for the town** | Town crises: what the town pays, asks and keeps changes for whoever trades there |
-| A compass rose | **An event for the whole sea** | The Kraken of the shared sea, one fight for everybody who sails there |
+
+A personal matter touches no town and no other player. It can still move the fleet's standing, which all captains of one account share, so the words never say "no other captain".
 
 [`reach.ts`](../frontend/apps/ocean-lab/src/atlas/quest/reach.ts) works the level out from the effects that the rules allow, and nobody writes it beside a mission. Each kind of effect has a rating. A new kind does not compile without one, and `reach.test.ts` fails on data that carries an unrated effect. So a mission that one day changes a town says so by itself, and none can claim more than it does.
 
@@ -47,13 +49,16 @@ The sentence beside the sign differs between a solo voyage and the shared sea ([
 
 ## The reward
 
-No page, slip, chart card or label tells what a mission brings before it is done: no silver, goods, experience, renown, ornament, pennant, standing or friend. It does tell what the captain pays or brings, what may be lost, by when, and that a result is uncertain. Market prices are trade and stay in sight. `pages.test.ts` renders every one of those pages and fails on a gain.
+No page, slip, chart card or label tells what a mission brings before it is done: no silver, goods, experience, renown, ornament, pennant or friend. It does tell what the captain pays or brings, what may be lost, by when, which fleets a choice pleases or annoys, and that a result is uncertain. Market prices are trade and stay in sight. The ship page counts the ornaments not yet found and does not name them.
 
-Once a mission is settled a sheet shows what was done, each gain with its amount and where to find it, and what comes next. A step that brings nothing says that it is done and what follows. A story tells it on its own page.
+[`pages.test.ts`](../frontend/apps/ocean-lab/src/atlas/quest/pages.test.ts) reads every written line of the stories and commissions, renders the pages it names and fails on a gain. It cannot see the sketches, the signs over the water or a page that nobody adds to it.
 
-- **The figures are the settled ones:** the receipt of the server, or the save of a solo voyage. After a lost answer the page sends the same order again, which is answered with the same receipt and pays nothing twice.
-- **It waits.** [`rewards.ts`](../frontend/apps/ocean-lab/src/atlas/quest/rewards.ts) writes a reward down in this browser before showing it. A fight, a berthing, a reload or a closed tab only delays it. After 1.2 seconds on the screen it counts as seen.
-- **It is shown once.** The first tab that shows it takes it from the others.
-- **It stays** until the captain puts it away with its button or **Escape**. Several rewards come one after another.
+Once a mission is settled a sheet shows what was done, each gain with its amount and where to find it, and what comes next. A step that brings nothing says that it is done and what follows. A story tells it on its own page. A refusal, a broken promise or somebody handed over is not called an accomplishment: the sheet says **What came of your choice** or **The commission is over**, and lists **What it cost you** beside what it brought.
+
+- **The figures are the settled ones:** the receipt of the server, or the save of a solo voyage. After a lost answer the page sends the same order again, which is answered with the same receipt and pays nothing twice. A repeat that fails waits 20 seconds, then longer each time, up to five minutes. The order is forgotten only once its reward is written down. The purse of an old receipt is never shown: the page reads the purse again.
+- **It waits.** [`rewards.ts`](../frontend/apps/ocean-lab/src/atlas/quest/rewards.ts) writes a reward down in this browser before showing it. A fight, a berthing, a pirate's demand, a challenge, a reload or a closed tab only delays it. The sheet leaves the helm free on every screen. After 1.2 seconds on the screen it counts as seen.
+- **It is shown once.** The first tab that shows it takes it from the others. A tab in the background takes nothing. When the browser's storage is full or refused, the page remembers in memory what it told, until it is reloaded.
+- **It stays** until the captain puts it away with its button or **Escape**. It goes first for **Escape** even over an open log, takes the focus and gives it back. Several rewards come one after another.
 - **Settled on another device,** a commission is told here without its amount: the server's record says that it was paid, not how much.
+- **A share of the shared Kraken** is told while the server still sends the result, up to two minutes after the fight. A page that stays closed longer finds the silver in the purse and no sheet.
 - **A guest's** rewards end with the page.
