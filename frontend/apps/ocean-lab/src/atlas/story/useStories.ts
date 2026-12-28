@@ -6,6 +6,7 @@ import { loadLater } from '../later';
 import { mass, soloInventory, soloPart, type Manifest } from '../markets';
 import { newCommandId, OrderRefused, read, requestInventory } from '../marketRequest';
 import type { Outpost } from '../outposts';
+import type { Giver, QuestMark } from '../quest/questMark';
 import type { Reading } from '../sailing';
 import type { SoloStore } from '../soloStore';
 import type { Dress } from './dress';
@@ -27,6 +28,7 @@ export interface Call {
   readonly at?: Vec2;
   readonly rangeM?: number;
   readonly tone?: Regard['tone'];
+  readonly mark?: QuestMark;
 }
 /** What a choice came to, as the outcome page shows it. */
 export interface Told {
@@ -152,6 +154,21 @@ export function useStories(o: {
     else if (!o.docked.value || at.docked) draw(at);
   });
 
+  /** Somebody who waits for what was begun, against somebody new. */
+  const markOf = (id: string): QuestMark =>
+    known.value?.state.threads.some((t) => t.id === id || t.missed === id) ? 'return' : 'offer';
+  /** Everybody with a story on the quay where she lies, in the order `call` opens them. */
+  const givers = computed<readonly Giver[]>(() => {
+    const rules = engine.value;
+    const at = clock.value;
+    if (!rules || !at?.docked || !known.value || at.docked !== berth()) return [];
+    return rules.waiting(known.value.state, at).flatMap((id) => {
+      const tale = rules.encounterById.get(id);
+      return tale
+        ? [{ key: 'story:' + id, mark: markOf(id), who: tale.who, title: tale.title, from: 'story', id }]
+        : [];
+    });
+  });
   const call = computed<Call | null>(() => {
     const rules = engine.value;
     const at = clock.value;
@@ -164,11 +181,19 @@ export function useStories(o: {
       .filter((id) => id !== state.open?.id || at.docked || near! <= rules.storyRules.sea.hailM);
     // A name from another release, or from a damaged save, hides none of the others.
     const first = waits.map((id) => rules.encounterById.get(id)).find((known) => known);
-    if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who };
+    if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who, mark: markOf(first.id) };
     const { open: held } = state;
     const mark = held?.at === 'sea' && !at.docked && at.now <= held.until && rules.encounterById.get(held.id);
     if (held && mark && near! <= rules.storyRules.sea.lostM)
-      return { kind: 'sail', id: held.id, title: mark.title, line: '', at: { x: held.x, z: held.z }, rangeM: near! };
+      return {
+        kind: 'sail',
+        id: held.id,
+        title: mark.title,
+        line: '',
+        at: { x: held.x, z: held.z },
+        rangeM: near!,
+        mark: 'offer',
+      };
     const sight = o.docked.value && !at.docked ? null : rules.sightHere(state, at);
     if (sight) {
       const still = !!at.docked || ship.anchored || ship.speed <= rules.storyRules.findKn;
@@ -271,6 +296,7 @@ export function useStories(o: {
     worn: computed((): Dress => engine.value?.dressOf(known.value?.dress) ?? {}),
     now: () => clock.value?.now ?? Date.now(),
     call,
+    givers,
     choose,
     /** The choice that was sent here and has no answer yet: it can be asked for again. */
     unanswered,

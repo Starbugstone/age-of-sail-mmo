@@ -1,0 +1,26 @@
+/* A gilt sign over a head, a hull or a harbour. Put the character in the text and the class on its element. */
+.quest-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border: 1.5px solid #fff0c4;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, #ffe28a, #e0a02c 62%, #a86a12);
+  box-shadow:
+    0 0 0 1.5px #3b2408,
+    0 2px 7px #000a;
+  color: #33200a;
+  font: 800 1.25rem/1 var(--m-serif, Georgia, serif);
+  text-shadow: 0 1px #ffeeb6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quest-mark {
+    animation: quest-bob 1.9s ease-in-out infinite alternate;
+  }
+}
+@keyframes quest-bob {
+  to {
+    transform: translateY(-0.28em);
+  }
+}
