@@ -16,12 +16,59 @@ use App\Weather\WeatherRegions;
 use App\Weather\WeatherStore;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class FoodMarketTest extends WebCase
 {
     use ClockSensitiveTrait;
     private const PORT = 'gn-3164603';
+
+    public function testWeatherIsReadOnlyWhenFoodMayNeedAdvancing(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $now = $clock->now()->getTimestamp() * 1000;
+        $market = static::getContainer()->get(PortMarket::class);
+        $rules = static::getContainer()->get(MarketRules::class);
+        $tick = $rules->tick(intdiv($now, 1000));
+        /** @var DebugDataHolder $holder */
+        $holder = static::getContainer()->get('doctrine.debug_data_holder');
+        $queries = static function () use ($holder): int {
+            $count = 0;
+            foreach ($holder->getData() as $group) {
+                foreach ($group as $query) {
+                    $count += (int) str_contains($query['sql'], 'FROM weather_snapshot');
+                }
+            }
+            $holder->reset();
+
+            return $count;
+        };
+        $holder->reset();
+        $market->product('wine', [self::PORT => 1]);
+        self::assertSame(0, $queries());
+        foreach (FoodStores::IDS as $good) {
+            $market->listings(self::PORT, 1, $now);
+            self::assertSame(1, $queries(), 'Missing or partial food rows need the departure history.');
+            $this->db()->insert('port_stock', ['settlement_id' => self::PORT, 'commodity_id' => $good, 'tick' => $tick, 'units' => 17]);
+        }
+
+        $reference = $market->listings(self::PORT, 1, $now, historical: true);
+        self::assertSame(1, $queries());
+        self::assertSame($reference, $market->listings(self::PORT, 1, $now));
+        self::assertSame($reference['grain'], $market->product('grain', [self::PORT => 1])[self::PORT]);
+        $quotes = iterator_to_array($market->publicQuotes([['id' => self::PORT, 'rank' => 1]]));
+        foreach ($quotes as $quote) {
+            $item = $reference[$quote['commodity']];
+            self::assertSame($rules->publicQuote($item['line'], $item['stock']), $quote['quote']);
+        }
+        self::assertSame(0, $queries());
+        foreach ([-1, 1] as $delta) {
+            $this->db()->update('port_stock', ['tick' => $tick + $delta], ['settlement_id' => self::PORT, 'commodity_id' => 'salted-fish']);
+            $market->product('grain', [self::PORT => 1]);
+            self::assertSame(1, $queries(), 'Every listed sibling must match the target tick.');
+        }
+    }
 
     public function testFishingDeparturesUsePublishedLocalWeather(): void
     {
