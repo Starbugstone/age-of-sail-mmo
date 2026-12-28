@@ -77,7 +77,7 @@ An administrator opens a player in `/admin/users` and chooses **Edit silver and 
 - **Never over a newer value.** The form carries the captain's revision. If the captain has traded since, nothing is changed and the page shows the new values. The same form sent twice changes the captain once.
 - **The ship follows.** New cargo changes the load, and with it the speed, of a ship under way. A ship that has sailed for days without her captain is first followed to where she is now. After a very long absence that can take a second save, and the page says so. More than the hold carries is refused.
 - **Cost.** Goods added here count as bought for nothing, as a catch does. Goods taken away take their share of the recorded cost with them.
-- **Before the first trade** the captain receives the starting purse and hull first, then the change. A captain who is at sea on another hull before their first trade is refused: the change would swap the ship under them. Save again once they have joined with their own ship.
+- **Before the first trade** the captain receives the starting purse and hull first, then the change. A captain who is on another hull before their first trade is refused: the change would swap the ship under them. Save again once that voyage has ended and they have joined with their own ship.
 - **An open game** shows the new values when the player comes back to its tab, docks or reloads. An order it sends before that is checked against the new values.
 
 ## Limits

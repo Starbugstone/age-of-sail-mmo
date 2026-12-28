@@ -90,6 +90,24 @@ final class CaptainStoresTest extends WebCase
         }
     }
 
+    public function testTheLedgerAuditAcceptsAChangeOfCargoForACaptainWhoBeganWithNothing(): void
+    {
+        $this->client->loginUser($this->player);
+        $this->postJson('/api/v1/captain', ['look' => \App\Tests\Captains::LOOK]);
+        self::assertResponseIsSuccessful();
+        // As captains after the first were made before every captain had a starting purse.
+        $this->db()->executeStatement("DELETE FROM ledger_entry WHERE captain_id = ? AND account = 'purse'", [$this->captain]);
+        $this->db()->executeStatement('UPDATE captain SET purse_minor = 0 WHERE id = ?', [$this->captain]);
+        $audit = static::getContainer()->get(LedgerAudit::class);
+        self::assertSame([], $audit->checkAll());
+
+        $this->client->loginUser($this->admin);
+        $this->client->request('GET', $this->page);
+        $this->save(['hold[grain]' => '5']);
+        self::assertSame([0, ['grain' => 5]], $this->stores());
+        self::assertSame([], $audit->checkAll());
+    }
+
     public function testTheStartingPurseIsPaidOnceWhetherTheEditOrTheCaptainComesFirst(): void
     {
         $this->client->loginUser($this->admin);

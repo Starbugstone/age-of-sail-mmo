@@ -142,7 +142,7 @@ final class CaptainStores
             $this->voyages->lock($ship['id']);
             if (0 === $captain['revision'] && MarketService::HULL !== $ship['hull_id']) {
                 // Before the first trade a ship can be a trial hull, which this change would swap for the captain's own at sea.
-                throw new MarketRefusal('trial_hull', 'This captain is trying out another ship and has not traded yet. Save again once they have joined with their own ship.');
+                throw new MarketRefusal('trial_hull', 'This captain is trying out another ship and has not traded yet. Save again once that voyage has ended and they have joined with their own ship.');
             }
         }
         $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
