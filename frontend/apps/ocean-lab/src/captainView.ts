@@ -9,7 +9,7 @@ const FOV = 1.05;
 const LEAST_ACROSS = 0.75;
 const WIDEST = 1.4;
 /** Close enough to keep the wheel under his hands, far enough for depth out to the coast. */
-const NEAR_M = 0.16;
+const NEAR_M = 0.12;
 /** Almost straight overhead. */
 const HIGHEST = 1.5;
 const GLASS = 4;

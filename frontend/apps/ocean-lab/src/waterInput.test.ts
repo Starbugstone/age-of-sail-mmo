@@ -37,6 +37,7 @@ describe('touch and mouse on the sea', () => {
     fling: vi.fn((_yaw: number, _tilt: number) => undefined),
     pinchZoom: vi.fn(),
     freeLook: false,
+    sent: 0,
   };
   const pick = vi.fn();
   const hail = vi.fn((_x: number, _y: number, _touch: boolean) => false);
@@ -59,6 +60,21 @@ describe('touch and mouse on the sea', () => {
     send('pointerup', 107, 105, 1080);
     expect(pick).toHaveBeenCalledExactlyOnceWith(107, 105, false);
     expect(rig.orbit).not.toHaveBeenCalled();
+  });
+
+  it('forgets the speed of a hand whose view was sent elsewhere under it', () => {
+    send('pointerdown', 100, 100, 1000);
+    for (let i = 1; i <= 5; i++) send('pointermove', 100 + 10 * i, 100, 1000 + 8 * i);
+    rig.sent++; // C or V
+    send('pointermove', 150, 102, 1050);
+    send('pointerup', 150, 102, 1060);
+    expect(rig.fling.mock.lastCall![0]).toBeCloseTo(0);
+
+    send('pointerdown', 100, 100, 2000);
+    for (let i = 1; i <= 5; i++) send('pointermove', 100 + 10 * i, 100, 2000 + 8 * i);
+    rig.sent++;
+    send('pointerup', 150, 100, 2050);
+    expect(rig.fling).toHaveBeenLastCalledWith(0, 0);
   });
 
   it('orbits on a drag, runs on after a flick and never plots', () => {

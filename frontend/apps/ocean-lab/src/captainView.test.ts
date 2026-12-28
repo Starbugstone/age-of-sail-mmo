@@ -40,6 +40,13 @@ function aboard(heading = 0.6) {
     const { alpha } = rig.camera;
     return -to.x * Math.cos(alpha) - to.z * Math.sin(alpha);
   };
+  /** The same point as the lens sees it. */
+  const seen = (x: number, y: number, z: number) => {
+    const world = Vector3.TransformCoordinates(new Vector3(x, y, z), hull.getWorldMatrix());
+    const at = Vector3.TransformCoordinates(world, rig.camera.getViewMatrix());
+    const high = Math.tan(rig.camera.fov / 2) * at.z;
+    return { depth: at.z, shown: at.z > 0 && Math.abs(at.y) < high && Math.abs(at.x) < high * aspect };
+  };
   const fromHead = () =>
     Vector3.Distance(
       rig.camera.position,
@@ -54,6 +61,7 @@ function aboard(heading = 0.6) {
     run,
     ahead,
     before,
+    seen,
     fromHead,
     scroll: (deltaY: number) => wheel({ preventDefault() {}, deltaY, deltaMode: 0 }),
   };
@@ -240,25 +248,39 @@ describe('the view from the captain’s eyes', () => {
     expect(Math.PI / 2 - rig.camera.beta - rig.camera.fov / 2).toBeGreaterThan(-Math.PI / 2 - 1e-6);
   });
 
-  it('drops a flick begun before C or V, and takes the next one', () => {
-    const { rig, frame, run, pose } = aboard();
+  it('tells the hand when C or V sends the view elsewhere', () => {
+    const { rig, pose } = aboard();
+    const { sent } = rig;
     rig.toggleCaptain();
-    frame();
-    rig.orbit(0.3, 0);
     rig.recentre(pose.heading);
-    rig.fling(2, 0);
-    run(2);
-    expect(rig.captain.yaw).toBeCloseTo(0, 3);
-    rig.orbit(0.3, 0);
-    rig.fling(2, 0);
-    run(1);
-    expect(rig.captain.yaw).toBeGreaterThan(0.6);
-    const outside = rig.orbitOffset;
-    rig.toggleCaptain();
-    frame();
-    rig.fling(2, 0);
-    run(1);
-    expect(rig.orbitOffset).toBe(outside);
+    expect(rig.sent).toBe(sent + 2);
+  });
+
+  it('never cuts into the wheel, however she heels', () => {
+    const { rig, frame, seen, pose, reshape } = aboard();
+    rig.captain.toggle();
+    // Its rim from the middle of his head, in ship metres: the hub ahead of him and below, half a grip nearer.
+    // From `helm` in packages/ships/src/wardrobe.json.
+    const rim = 0.46;
+    const [ahead, below] = [0.414 - 0.018 - 0.03, 1.62 - 1.04];
+    for (const aspect of [16 / 9, 844 / 390, 390 / 844])
+      for (const roll of [-0.25, -0.2, 0, 0.2, 0.25])
+        for (const pitch of [-0.08, 0.08])
+          for (let yaw = -1.5; yaw <= 1.5; yaw += 0.25)
+            for (const look of [-0.9, -0.6, -0.3, 0]) {
+              reshape(aspect);
+              Object.assign(pose, { roll, pitch });
+              Object.assign(rig.captain, { yaw, pitch: look });
+              frame();
+              for (let a = 0; a < 2 * Math.PI; a += 0.1) {
+                const point = seen(
+                  helmEye.x + (rim + 0.03) * Math.sin(a),
+                  helmEye.y - below + (rim + 0.03) * Math.cos(a),
+                  helmEye.z + ahead,
+                );
+                if (point.shown) expect(point.depth).toBeGreaterThan(rig.camera.minZ);
+              }
+            }
   });
 
   it('fits more of the deck on an upright phone', () => {
