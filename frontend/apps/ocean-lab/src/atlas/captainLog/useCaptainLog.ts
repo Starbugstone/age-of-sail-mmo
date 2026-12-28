@@ -82,7 +82,7 @@ export function useCaptainLog(o: {
     log.value = next;
   }
   function announce(more: readonly Moment[]) {
-    const fresh = rewards.add(more, o.ship.value?.utcMs ?? Date.now());
+    const fresh = rewards.add(more, o.ship.value?.utcMs ?? Date.now(), news.value);
     if (fresh.length) news.value = [...news.value, ...fresh];
     if (fresh.some((m) => m.keep)) kept.value = rewards.read().kept;
   }

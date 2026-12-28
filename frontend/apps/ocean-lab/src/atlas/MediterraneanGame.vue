@@ -507,7 +507,8 @@ const wardroom = useCompany({
 });
 const { company } = wardroom;
 watch(company, (next) => game?.company(next));
-// A won hunt is told like every finished mission, and once, also when the page closed on it.
+// A won hunt is told like every finished mission, and once, also when the page closed on it. The server reports it
+// for two minutes (App\Kraken\SeaEncounter): a page that stays closed for longer finds the silver in the purse, untold.
 watch(
   () => huntPrize(kraken.battle.value),
   (prize) => {
@@ -715,6 +716,16 @@ const ribbonAlone = computed(() => !!banner.value?.now && sideways.matches);
 const landfall = createLandfall();
 const discovery = createDiscoveries();
 const crisisIsNews = createCrisisNews(notes, () => ({ page: crisisPage.value, nowMs: clock() }));
+/** Somebody or something that will not wait has the screen. The log's news waits for it. */
+const pressing = computed(
+  () =>
+    combatHud.value ||
+    showDuel.value ||
+    docking.value ||
+    !!demand.value ||
+    !!incoming.value ||
+    (!!challenger.value && (ship.value?.utcMs ?? 0) < warningUntil.value),
+);
 /** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window, a fight or the log's own slip. */
 const seaCovered = () =>
   chart.value ||
@@ -1884,12 +1895,14 @@ onBeforeUnmount(() => {
       :town="crisisTown.name"
       :solo="!services"
       :now-ms="crisisNow"
-      :pennant="!!stories.state.value?.done.some(([page]) => page === 'town-crisis')"
+      :pennant="
+        !!stories.state.value?.done.some(([page, , , , port]) => page === 'town-crisis' && port === crisisPage?.port)
+      "
       @close="crisisOpen = false"
       @course="crisisChart"
     />
     <LogMoment
-      v-if="logNews[0] && ship?.ready && !joinStatus && !combatHud && !docking && !hide && !ribbonAlone"
+      v-if="logNews[0] && ship?.ready && !joinStatus && !pressing && !hide && !ribbonAlone"
       :moment="logNews[0]"
       @shown="captainLog.shown()"
       @told="captainLog.told"

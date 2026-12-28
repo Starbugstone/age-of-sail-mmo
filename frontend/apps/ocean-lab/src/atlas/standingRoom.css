@@ -124,6 +124,10 @@
     max-width: calc(100vw - 410px);
     margin: 0 auto;
   }
+  .sailing.compact:not(:has(.shore, .berth, dialog[open], .atlas)) .slip .sheet {
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--standing-room) - 22px);
+    padding: 0.7rem 0.8rem;
+  }
   /* Beside the compass: Menu holds the right corner. */
   .sailing.compact {
     --standing-left: calc(var(--safe-left) + 84px);

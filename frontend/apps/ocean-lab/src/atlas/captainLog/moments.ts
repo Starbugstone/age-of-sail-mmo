@@ -13,6 +13,8 @@ export interface Moment {
   readonly kind: 'goal' | 'title' | 'found' | 'officer' | 'wages' | 'leg' | 'paid' | 'thanks';
   readonly title: string;
   readonly detail: string;
+  /** What the sheet says above it when it is no mission accomplished: a refusal, a broken word. */
+  readonly closed?: string;
   readonly renown: number;
   /** Which step of a commission is done. */
   readonly step?: string;
