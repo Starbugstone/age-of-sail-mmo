@@ -416,7 +416,7 @@ b small {
 /* The helm and the orders above it stay free. */
 @media (min-height: 521px) {
   .sheet {
-    max-height: calc(100dvh - var(--slip-top) - 212px);
+    max-height: max(17rem, calc(100dvh - var(--slip-top) - 212px));
   }
 }
 /* On a phone, below the goal it may have just changed. */
@@ -440,6 +440,37 @@ b small {
 @media (min-width: 721px) and (max-width: 1180px) and (min-height: 521px) and (max-height: 660px) {
   .slip {
     --slip-top: calc(var(--safe-top, 0px) + 214px);
+  }
+  .slip:has(.sheet) {
+    --slip-top: calc(var(--safe-top, 0px) + 108px);
+  }
+  .sheet {
+    max-height: calc(100dvh - var(--slip-top) - 118px);
+  }
+}
+/* Where height is short the reward stands first and the words follow it. */
+@media (max-height: 800px) {
+  .sheet {
+    gap: 0.45rem;
+  }
+  .sheet .face {
+    width: 54px;
+  }
+  .done,
+  .next {
+    order: 1;
+  }
+  .away {
+    order: 2;
+  }
+}
+@media (max-height: 520px) {
+  .sheet :is(.face, .seal),
+  .slip :deep(:is(.sign, .brought small)) {
+    display: none;
+  }
+  .sheet strong {
+    font-size: 19px;
   }
 }
 @keyframes unroll {
