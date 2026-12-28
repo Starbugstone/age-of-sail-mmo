@@ -163,6 +163,7 @@ final class CaptainsController extends AbstractController
             'standing' => $this->query->standing((int) $user->getId()),
             'commandId' => bin2hex(random_bytes(16)),
             'balance' => $this->bank->balance((int) $user->getId()),
+            'startingPurse' => $this->roster->startingPurse(),
             'commissionCost' => $this->bank->costFor($overview['count']),
             'ships' => $ships,
             'home_ports' => $this->roster->homePorts(),

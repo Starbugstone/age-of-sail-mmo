@@ -6,6 +6,17 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-28 — Every captain starts with silver
+
+The maintainer started a new captain and could buy nothing.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Starting silver | Every new captain starts with 300 silver, not only the admiral. | A captain can trade from the first quay. One who has not traded yet receives it too. This replaces the rule of 2026-12-17 and 2026-12-27. |
+| Captain prices | The first two are free. Every later one costs 500 silver. | The price no longer grows. A third captain costs 200 silver more than they bring. |
+| Making money from captains | Not possible today: no captain can be retired, and a paid one costs more than they bring. | Retirement needs its own rule first ([not done yet](captains.md#not-done-yet)). A throwaway account now holds 600 silver instead of 300. The rule below still guards paid notes. |
+| Administrators | May set any captain's silver and hold ([how](captains.md#silver-and-hold-set-by-an-administrator)). | Every change has a receipt, ledger lines and an entry in the event log. |
+
 ## 2026-12-28 — Only trading fleets pay for notes
 
 A throwaway account could buy market notes from a main account and so hand over its 300 starting silver, up to 1,000 silver a day into one account.
@@ -22,8 +33,8 @@ The maintainer wants a new player to feel what sailing a fleet is like from the 
 
 | Topic | Decision | Consequence |
 | --- | --- | --- |
-| Captain prices | The admiral and the second captain are free. The third costs 500 silver, then 1,000, 2,000 and 3,500 for every later one. | Each price of 2026-12-17 moves up one captain and 6,000 goes. |
-| Starting silver | Unchanged: only the admiral receives the starting purse. | A free captain adds a ship and no silver, so commissioning and removing captains cannot make money. When retirement is built, it must pay nothing back. |
+| Captain prices (until [2026-12-28](#2026-12-28--every-captain-starts-with-silver)) | The admiral and the second captain are free. The third costs 500 silver, then 1,000, 2,000 and 3,500 for every later one. | Each price of 2026-12-17 moves up one captain and 6,000 goes. |
+| Starting silver (until [2026-12-28](#2026-12-28--every-captain-starts-with-silver)) | Unchanged: only the admiral receives the starting purse. | A free captain adds a ship and no silver, so commissioning and removing captains cannot make money. When retirement is built, it must pay nothing back. |
 
 ## 2026-12-24 — Commissions and callings
 
@@ -260,7 +271,7 @@ The maintainer reviewed the game's direction in a brainstorming session. The [li
 | Faction standing | Per player, not per captain. Today's per-captain standing (`SignalService::standing`) is a bug. | [Phase 0](living-world-plan.md#phase-0-decisions-and-baseline): one standing row per account, account rows locked before captain rows, daily rewards per account, standings reset to neutral. |
 | Purse, hold, entrepôt | Stay per captain. | Pooling them would open exploits. Goods always travel by sea. |
 | Fleet bank | A per-player bank in major ports (the 32 rank-1 settlements). A docked captain in a live session can deposit or withdraw. Withdrawals pay a 1 % fee. No transfers between players and no bank for guests. Every bank town admits both factions, so there is no separate fence for pirates. | [Phase 1](living-world-plan.md#phase-1-fleet-bank-and-paid-commissioning). The fee removes silver from the economy. Major ports gain a role. |
-| Starting silver | Only the admiral receives the starting purse. Later captains are paid for from the bank, at a cost that grows with each captain: 500, 1,000, 2,000, 3,500, then 6,000 silver (tuning defaults). New prices [since 2026-12-27](#2026-12-27--two-free-captains). | Commissioning, depositing and retiring can no longer create silver. |
+| Starting silver | Only the admiral receives the starting purse. Later captains are paid for from the bank, at a cost that grows with each captain: 500, 1,000, 2,000, 3,500, then 6,000 silver (tuning defaults). Both changed [on 2026-12-28](#2026-12-28--every-captain-starts-with-silver). | Commissioning, depositing and retiring can no longer create silver. |
 | Pirate tolls | NPC pirates often demand silver for safe passage from Merchant ships sailing online. With too little silver aboard, they take cargo up to the minimum toll. | [Phase 3](living-world-plan.md#phase-3-pirate-tolls-on-silver-aboard). Silver aboard is at risk and banked silver is not, which gives merchants a reason to bank. |
 | Offline voyages | A ship on an offline voyage cannot be attacked. A ship in a fight, pursued, near a hostile ship or just out of combat cannot go offline. | [Phase 2](living-world-plan.md#phase-2-offline-voyages-are-safe) uses [lease expiry and evaluated voyage state](movement-sync.md#offline-safety). |
 | Market knowledge | Captains share one [market book](economy.md#market-book) per account. Each home port adds three spaced neighbours. A [stock journal](economy.md#transactions-and-recovery) preserves arrival prices across offline voyages. The book is always active online. | [Phases 4–6](living-world-plan.md#phase-4-market-book-fog-of-markets), with an A/B playtest against full information before the decision to keep it. |

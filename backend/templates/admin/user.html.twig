@@ -54,7 +54,7 @@
             <tbody>
             {% for c in captains.captains %}
                 <tr>
-                    <td>{{ c.name }}{% if c.active %} <span class="badge good">Default</span>{% endif %}{% if c.homePort %}<br><span class="muted">Home port {{ c.homePort }}</span>{% endif %}</td>
+                    <td>{{ c.name }}{% if c.active %} <span class="badge good">Default</span>{% endif %}{% if c.homePort %}<br><span class="muted">Home port {{ c.homePort }}</span>{% endif %}<br><a href="{{ path('admin_captain_stores', {id: user.id, captain: c.id}) }}">Edit silver and hold<span class="visually-hidden"> of {{ c.name }}</span></a></td>
                     <td>{{ c.where }}</td>
                     <td class="num">{{ c.purse }}</td>
                 </tr>

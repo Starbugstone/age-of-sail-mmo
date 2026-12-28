@@ -68,7 +68,7 @@ Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 
 
 ## Phase 1: fleet bank and paid commissioning
 
-- [x] [Fleet bank](economy.md#fleet-bank) and [paid commissioning](captains.md). The first two captains are free, then the cost grows with each captain: 500, 1,000, 2,000, then 3,500 silver ([changed on 2026-12-27](decisions.md#2026-12-27--two-free-captains)). Retirement has a domain guard and no endpoint.
+- [x] [Fleet bank](economy.md#fleet-bank) and [paid commissioning](captains.md). The first two captains are free, then each one costs 500 silver ([changed on 2026-12-28](decisions.md#2026-12-28--every-captain-starts-with-silver)). Retirement has a domain guard and no endpoint.
 
 Purse, hold and entrepôt stay **per captain**: pooling them would open exploits. Silver alone can move between captains, through a bank that belongs to the player ([decided](#answers-2026-12-17)). Goods still have to be carried by sea.
 
@@ -82,7 +82,7 @@ Purse, hold and entrepôt stay **per captain**: pooling them would open exploits
    - the port has a bank
    - the amount is positive and no more than the purse (deposit) or the balance (withdrawal, fee included)
 4. **Locks.** Account-level rows first in a fixed order (fleet standing, then the bank), then the captain, then the existing trade order. Document the order in [economy.md](economy.md) next to the trade locks. Two tabs withdrawing at once must not overdraw the bank.
-5. **Starting silver and commissioning.** Only the admiral (the account's first captain) receives the starting purse. The second captain is free. Each later captain costs more than the one before (`commissionCostMinor`, a list: 0, 500, 1,000, 2,000, then 3,500 silver), debited from the bank when commissioning. With too little in the bank, the commission is refused with the amount missing. This removes the commission, deposit and retire loop.
+5. **Starting silver and commissioning.** Every captain receives the starting purse, 300 silver. The second captain is free and each later one costs 500 silver (`commissionCostMinor`), debited from the bank when commissioning. With too little in the bank, the commission is refused with the amount missing. Before retirement is built, it needs a rule against a commission, deposit and retire loop ([changed on 2026-12-28](decisions.md#2026-12-28--every-captain-starts-with-silver)).
 6. **The admiral.** The account's first captain is the admiral and **can never be retired**. When retirement is built, it refuses the admiral, and the admiral cannot be transferred or replaced. Both factions can dock at every bank town: when port admission rules arrive, a rank-1 port never refuses either faction.
 7. **No transfers between players.** The bank has no endpoint that names another account. Guests have no bank.
 8. **Client.** A bank counter in major ports (ashore and in the port menu) shows the balance, the fee before confirming and the last movements. The chart marks ports with a bank, with a text label. `/account/captains` shows the bank balance and the cost of the next captain.
@@ -93,7 +93,7 @@ Purse, hold and entrepôt stay **per captain**: pooling them would open exploits
 - PHPUnit integration (two connections): two captains of one account withdraw at the same moment. The bank never goes negative, and the ledger invariant holds (purses + bank + fees equal the total before).
 - PHPUnit: the same `commandId` retried returns the stored result and moves silver once.
 - PHPUnit functional: refusals when at sea, docked at a port without a bank, on an offline voyage, for a guest, and when the amount is too high.
-- PHPUnit: a second captain receives no starting purse, and a paid commission debits the bank exactly once or is refused.
+- PHPUnit: each captain receives the starting purse once, and a paid commission debits the bank exactly once or is refused.
 - PHPUnit: a Pirate-faction player and a Merchant-faction player can both deposit and withdraw at every bank town. Every bank port is a rank-1 settlement.
 - PHPUnit: the admiral is the account's first captain, and any attempt to retire it is refused.
 - Online journey `journeys-bank`: captain A docks in Venice and deposits. Captain B, in another tab and docked in Genoa, withdraws. The balance and both purses match after reloading.
@@ -395,7 +395,7 @@ The rail crew secures damaged timbers. At 45 hull or below a wisp of smoke can t
 | Pirates and banks                         | Every bank town is open to both factions. No separate fence                                       | Phase 1                   |
 | Whose faction is it?                      | The player's: the first captain is the admiral of a fleet; per-captain standing is a bug          | Phase 0 standing fix      |
 | Are purse, hold and entrepôt per captain? | Yes, to avoid exploits. Silver moves between captains only through a per-player bank              | Phase 1                   |
-| Starting silver                           | Only the admiral receives it. From the third, captains are paid for from the bank                 | Phase 1                   |
+| Starting silver                           | Every captain receives it. From the third, captains are paid for from the bank                    | Phase 1                   |
 | Where are banks?                          | Major ports only, with a 1 % withdrawal fee; docked captains only                                 | Phase 1                   |
 | Why bank?                                 | Pirates often demand silver for safe passage                                                      | Phase 3                   |
 | Note sales                                | Per player, with a price cap and a daily limit on notes sold                                      | Phase 5                   |

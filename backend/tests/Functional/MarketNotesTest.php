@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Admin\CaptainStores;
 use App\Captain\CaptainRoster;
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
@@ -274,8 +275,8 @@ final class MarketNotesTest extends WebCase
         $roster = static::getContainer()->get(CaptainRoster::class);
         // The whole fleet's trades count, whichever captain pays.
         $this->tradeRecord($roster->commission($buyerUser, 'Admiral Receiver', self::PORT));
-        // Second captain starts with an empty purse (0 minor).
         $secondId = $roster->commission($buyerUser, 'Broke Mate', self::PORT);
+        static::getContainer()->get(CaptainStores::class)->set($this->user('Harbour Master', admin: true), $buyerUser, $secondId, 0, 0, []);
         $buyer = Actor::captain((int) $buyerUser->getId(), $secondId);
         static::getContainer()->get(MovementService::class)->join($buyer, 'sea:mediterranean', 'hero-merchant');
 

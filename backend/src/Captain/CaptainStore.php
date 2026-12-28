@@ -149,11 +149,6 @@ final class CaptainStore
         return null === $id ? null : (int) $id;
     }
 
-    public function startingGrant(int $userId, ?int $captainId, int $grant): int
-    {
-        return ($captainId ?? $this->activeId($userId)) === $this->admiral($userId) ? $grant : 0;
-    }
-
     public function owns(int $captainId, int $userId): bool
     {
         return false !== $this->db->fetchOne('SELECT 1 FROM captain WHERE id = ? AND user_id = ?', [$captainId, $userId]);

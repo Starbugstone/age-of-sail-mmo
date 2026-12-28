@@ -169,6 +169,12 @@ final class MarketRules
         return isset($this->mass[$id]);
     }
 
+    /** @return list<string> every commodity known() accepts */
+    public function cargo(): array
+    {
+        return array_map(strval(...), array_keys($this->mass));
+    }
+
     public function catchId(string $kind): string
     {
         return $this->catches[$kind] ?? throw new \LogicException('Unknown fishing ground kind.');

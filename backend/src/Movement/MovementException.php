@@ -40,6 +40,7 @@ final class MovementException extends \RuntimeException
         'outpost_closed' => ['Nobody there takes provisions.', 409],
         'out_of_range' => ['That ship is no longer within hailing distance.', 409],
         'not_joined' => ['Join the scene first.', 409],
+        'voyage_behind' => ['The ship has sailed a long way alone and her voyage is still being worked out. Try again.', 503],
         'superseded' => ['Another tab took control of this ship.', 409],
         'lease_expired' => ['The session lease ended. Join again.', 409],
         'scene_unknown' => ['The scene is not in the world data.', 422],
