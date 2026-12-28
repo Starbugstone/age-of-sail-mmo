@@ -449,7 +449,7 @@ const tints = [
   [0.92, 1.02, 0.86],
 ];
 /** Everybody in the boat is part of its one mesh: they wait, and the sea moves them. */
-export function boatMesh(part: BoatPart, paint: StandardMaterial): Mesh {
+export function boatMesh(part: Pick<BoatPart, 'people' | 'mast'>, paint: StandardMaterial): Mesh {
   const b = paintBoat(false);
   for (const [i, { figure, x = 0, z, child, standing }] of part.people.entries())
     join(

@@ -304,7 +304,8 @@ async function openMenu(wind = false) {
   menu.value = true;
   await nextTick();
   menuButton.value?.focus({ preventScroll: true });
-  if (inset.value && insetView.value && insetShip.value) drawInset(inset.value, insetView.value, insetShip.value);
+  if (inset.value && insetView.value && insetShip.value)
+    drawInset(inset.value, insetView.value, insetShip.value, !compact.value);
   if (!tools.value) return;
   tools.value.scrollTop = 0;
   if (wind) tools.value.querySelector('.conditions')?.scrollIntoView({ block: 'start' });
@@ -1139,7 +1140,7 @@ onMounted(async () => {
 watchEffect(
   () => {
     if (expanded.value && !chart.value && inset.value && insetView.value && insetShip.value)
-      drawInset(inset.value, insetView.value, insetShip.value);
+      drawInset(inset.value, insetView.value, insetShip.value, !compact.value);
   },
   { flush: 'post' },
 );

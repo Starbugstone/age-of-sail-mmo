@@ -3,7 +3,6 @@ import { ports } from '../geography';
 import type { QuestMark } from '../quest/questMark';
 import type { QuestPin } from '../quest/questPins';
 import { pointsOfInterest } from '../pointsOfInterest';
-import type { Encounter } from './storyData';
 import { encounterById, storyRules } from './storyData';
 import type { StoryState } from './storyRules';
 
@@ -51,9 +50,13 @@ export const promises = (state: StoryState, now: number, water: Water): readonly
     return page && at ? [{ key: id, mark: 'return', title: page.title, at, ...(port && { port }) }] : [];
   });
 
+/** How much nearer another scene has to be before it takes the place of the one on the water. */
+const NEARER = 0.8;
+
 /**
- * The one story to see from here. The one just decided stays on the water with its choice, until the ship is away
- * or another begins: a wreck does not vanish when the page closes.
+ * The one story to see from here: the nearest, and a promise before something new. The one just decided stays on
+ * the water with its choice until the ship is away or comes nearer to another: a wreck does not vanish when the
+ * page closes, and a chance meeting far off does not hide the people she came for.
  */
 export function taleAt(
   held: Tale | undefined,
@@ -62,18 +65,22 @@ export function taleAt(
   pos: Vec2,
   water: Water,
 ): Tale | undefined {
-  const tell = ({ id, title }: Encounter, at: Vec2, mark: QuestMark): Tale =>
-    held?.id === id && !held.choice && off(held.at, at) < 1 ? held : { id, title, at, mark };
+  const tales: Tale[] = [];
+  const tell = (id: string, title: string, at: Vec2, mark: QuestMark, reachM: number) => {
+    if (off(at, pos) > reachM) return;
+    const same = held?.id === id && !held.choice && off(held.at, at) < 1;
+    tales.push(same ? held : { id, title, at, mark });
+  };
+  for (const { key, title, at, port } of promises(state, now, water))
+    if (!port) tell(key, title, at, 'return', PLACE_M);
   const { open } = state;
-  const drawn = open?.at === 'sea' && now <= open.until && off(open, pos) <= storyRules.sea.lostM;
-  const offered = drawn && encounterById.get(open.id);
-  if (offered) return tell(offered, { x: open.x, z: open.z }, 'offer');
-  const kept = promises(state, now, water).find(({ port, at }) => !port && off(at, pos) <= PLACE_M);
-  if (kept) return tell(encounterById.get(kept.key)!, kept.at, 'return');
-  if (!held || off(held.at, pos) > LEFT_M) return;
-  if (held.choice) return held;
-  const choice = state.done.find(([id]) => id === held.id)?.[1];
-  return choice ? { ...held, choice } : undefined;
+  const drawn = open?.at === 'sea' && now <= open.until && encounterById.get(open.id);
+  if (drawn) tell(open.id, drawn.title, { x: open.x, z: open.z }, 'offer', storyRules.sea.lostM);
+  const choice = held && (held.choice ?? state.done.find(([id]) => id === held.id)?.[1]);
+  if (choice && off(held.at, pos) <= LEFT_M && !tales.some(({ id }) => id === held.id))
+    tales.push(held.choice ? held : { ...held, choice });
+  const away = (tale: Tale) => off(tale.at, pos) * (tale.id === held?.id ? NEARER : 1);
+  return tales.reduce<Tale | undefined>((best, tale) => (best && away(best) <= away(tale) ? best : tale), undefined);
 }
 
 /** Where to heave to: beside what waits there, on this side of it. */

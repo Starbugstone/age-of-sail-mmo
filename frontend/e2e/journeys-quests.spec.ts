@@ -9,15 +9,18 @@ const key = 'maestrale.captain.story.v1';
 type Seen = {
   pos: { x: number; z: number };
   headingRad: number;
-  tale?: { id: string; choice?: string; parts: number };
+  tale?: { id: string; choice?: string; hulls: string[] };
 };
 const look = (page: Page) =>
   page.evaluate(() => (window as unknown as { __maestrale: { inspect(): Seen } }).__maestrale.inspect());
 const story = (state: object) => ({
-  seed: 77,
+  // With this seed the boat comes back with the timber, and her owner hears of it.
+  seed: 1,
   dress: '',
   state: { count: 6, open: null, threads: [], done: [], finds: {}, seaAt: 4e12, quayAt: 4e12, ...state },
 });
+
+test.use({ actionTimeout: 40_000 });
 
 test('a wreck lies where the story says, goes down once she is stripped, and her owner waits on the quay', async ({
   page,
@@ -39,8 +42,9 @@ test('a wreck lies where the story says, goes down once she is stripped, and her
   await helm();
 
   // The hull, the bar and what floats round them, under the sign of something new.
-  await expect.poll(async () => (await look(page)).tale, { timeout: 60_000 }).toMatchObject({ id: 'wreck-shallows' });
-  expect((await look(page)).tale!.parts).toBeGreaterThan(5);
+  await expect
+    .poll(async () => (await look(page)).tale, { timeout: 60_000 })
+    .toMatchObject({ id: 'wreck-shallows', hulls: ['drawn'] });
   const sign = page.locator('.sea-mark');
   await expect(sign).toBeVisible({ timeout: 60_000 });
   await expect(sign.locator('.quest-mark')).toHaveText('!');
@@ -49,22 +53,28 @@ test('a wreck lies where the story says, goes down once she is stripped, and her
   await page.getByTestId('story-call').getByRole('button', { name: 'What is it?' }).click();
   const book = page.getByTestId('story');
   await book.getByRole('button', { name: 'Take her timber' }).click();
-  await expect(book.getByTestId('story-changes')).toBeVisible();
+  await expect(book.getByTestId('story-changes')).toContainText(/timber/i);
   // She is still there behind the page, and goes down once it is closed.
   expect((await look(page)).tale!.choice).toBeUndefined();
   await book.getByRole('button', { name: 'Close' }).click();
   await expect.poll(async () => (await look(page)).tale?.choice, { timeout: 30_000 }).toBe('salvage');
   await expect(sign).toBeHidden();
+  expect((await look(page)).tale!.hulls).toEqual(['drawn']);
+  await expect.poll(async () => (await look(page)).tale?.hulls, { timeout: 90_000 }).toEqual(['gone']);
 
   // A day later a man is asking about timber from a wreck.
-  await save({ threads: [{ id: 'wreck-owner', port: venice, place: null, from: 1, until: null, missed: null }] });
+  await page.evaluate((k) => {
+    const saved = JSON.parse(localStorage.getItem(k)!) as { state: { threads: { id: string; from: number }[] } };
+    saved.state.threads.find(({ id }) => id === 'wreck-owner')!.from = 1;
+    localStorage.setItem(k, JSON.stringify(saved));
+  }, key);
   await helm();
   await expect(page.locator('.port-name').filter({ hasText: 'Venice' }).locator('.quest-mark')).toHaveText('?', {
     timeout: 60_000,
   });
-  await page.getByRole('button', { name: /^Chart/ }).click();
+  await page.keyboard.press('m');
   await expect(page.getByTestId('quest-pin')).toHaveAttribute('aria-label', /^Waiting for you · /);
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('m');
   await page.getByTestId('quick-dock').filter({ hasText: 'Venice' }).click({ timeout: 60_000 });
   await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 90_000 });
   const owner = page.getByTestId('quay-giver').filter({ hasText: 'Wreck owner' });

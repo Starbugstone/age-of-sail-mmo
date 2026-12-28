@@ -2,17 +2,21 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
-import type { FrameContext, WaveSample } from '@aos/contracts';
-import { afterEach, expect, it, vi } from 'vitest';
+import { HULLS } from '@aos/sailing-model';
+import type { FrameContext, QualityPreset, ShipVisual, WaveSampler } from '@aos/contracts';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Tale } from '../tale';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { rescuePaint } from '../../../distressPassengers';
+import { crowdMesh } from './props';
 import { stagings } from './stagings';
 import { createStoryScene } from './storyScene';
 
-// The hulls have their own tests and need their files. Here they never arrive, and the rest must not wait.
-vi.mock(import('../../../modelAssets'), async (original) => ({
-  ...(await original()),
-  loadLabShip: () => new Promise<never>(() => undefined),
-}));
+// The hulls have their own tests and need their files. Unless a test sends one they never arrive, and the rest must not wait.
+const never = () => new Promise<never>(() => undefined);
+const load = vi.hoisted(() => vi.fn());
+vi.mock(import('../../../modelAssets'), async (original) => ({ ...(await original()), loadLabShip: load }));
+beforeEach(() => void load.mockReset().mockImplementation(never));
 
 const engine = new NullEngine();
 let scene: Scene;
@@ -20,24 +24,25 @@ afterEach(() => scene.dispose());
 
 function stage() {
   scene = new Scene(engine);
+  let quality: QualityPreset = 'low';
   const camera = new FreeCamera('eye', new Vector3(0, 12, 90), scene);
   const churn = vi.fn();
-  const flat = { height: 0, normal: { x: 0, y: 1, z: 0 } } as unknown as WaveSample;
+  const flat = { height: 0, normal: { x: 0, y: 1, z: 0 } } as unknown as ReturnType<WaveSampler['sample']>;
   const show = createStoryScene({
     scene,
     ocean: { addWakeSource: () => () => undefined, setChurn: churn },
     sampler: { sample: () => flat } as never,
     assetBaseUrl: '',
-    quality: () => 'low',
+    quality: () => quality,
   });
-  const play = (tale: Tale | undefined, timeSec: number, origin = { x: 1000, z: 1000 }) =>
+  const play = (tale: Tale | undefined, timeSec: number, origin = { x: 1000, z: 1000 }, reducedMotion = false) =>
     show.update(
-      { timeSec, dtSec: 0.1, camera, reducedMotion: false, lampLevel: 1 } as unknown as FrameContext,
+      { timeSec, dtSec: 0.1, camera, reducedMotion, lampLevel: 1 } as unknown as FrameContext,
       tale,
       { x: 1000, z: 1090 },
       origin,
     );
-  return { show, play, churn };
+  return { show, play, churn, prefer: (q: QualityPreset) => (quality = q) };
 }
 const tale = (id: string, choice?: string): Tale => ({
   id,
@@ -86,5 +91,85 @@ it('takes the cask off the water once it is aboard, and does not replay it after
   play(undefined, 13);
   play(tale('sealed-cask', 'open'), 14);
   play(tale('sealed-cask', 'open'), 16);
+  expect(shown()).toBeLessThan(before);
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+function hull() {
+  const root = new TransformNode('hull', scene);
+  const spec = { ...HULLS['lateen-coaster'], buoyancyPoints: [] };
+  return {
+    root,
+    spec,
+    pose: undefined,
+    setQuality: vi.fn(),
+    applyPose: vi.fn(),
+    updateRig: vi.fn(),
+    dispose: vi.fn(() => root.dispose()),
+  } as unknown as ShipVisual;
+}
+
+it('draws every passenger on deck, fore and aft', () => {
+  stage();
+  for (const count of [8, 16]) {
+    const mesh = crowdMesh(count, HULLS['lateen-coaster']!, rescuePaint(scene));
+    for (const kind of ['position', 'normal'])
+      expect(mesh.getVerticesData(kind)!.every(Number.isFinite), kind).toBe(true);
+    const box = mesh.getBoundingInfo().boundingBox;
+    expect(box.minimum.z).toBeLessThan(-1);
+    expect(box.maximum.z).toBeGreaterThan(1);
+  }
+});
+
+it('puts a painted boat where a hull did not arrive, and asks again', async () => {
+  const { show, play } = stage();
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  load.mockRejectedValue(Error('offline'));
+  play(tale('pilgrims'), 1);
+  await settle();
+  play(tale('pilgrims'), 4);
+  expect(shown()).toBe(1);
+  expect(show.inspect()!.hulls).toEqual(['stand-in']);
+  const calls = load.mock.calls.length;
+  load.mockImplementation(async () => hull());
+  play(tale('pilgrims'), 9);
+  await settle();
+  expect(load).toHaveBeenCalledTimes(calls + 1);
+  play(tale('pilgrims'), 10);
+  play(tale('pilgrims'), 14);
+  expect(show.inspect()!.hulls).toEqual(['drawn']);
+  expect(scene.getMeshByName('story boat')).toBeNull();
+});
+
+it('gives a hull that arrives late to nobody, and a new preset to one that is there', async () => {
+  const { play, prefer } = stage();
+  const ships: ShipVisual[] = [];
+  let send = () => undefined as void;
+  load.mockImplementation(() => new Promise((resolve) => (send = () => resolve(ships[ships.push(hull()) - 1]))));
+  play(tale('pilgrims'), 1);
+  play(undefined, 2);
+  send();
+  await settle();
+  expect(ships[0]!.dispose).toHaveBeenCalledOnce();
+
+  play(tale('pilgrims'), 3);
+  send();
+  await settle();
+  play(tale('pilgrims'), 4);
+  const few = scene.getMeshByName('story passengers')!.getTotalVertices();
+  prefer('high');
+  play(tale('pilgrims'), 5);
+  expect(ships[1]!.setQuality).toHaveBeenLastCalledWith('high');
+  expect(scene.getMeshByName('story passengers')!.getTotalVertices()).toBeGreaterThan(few * 1.5);
+});
+
+it('shows only the result to a captain who wants less motion', () => {
+  const { play } = stage();
+  const calm = (t: number, choice?: string) => play(tale('drifting-boat', choice), t, undefined, true);
+  calm(1);
+  calm(5);
+  const before = shown();
+  calm(6, 'supply');
+  calm(6.1, 'supply');
   expect(shown()).toBeLessThan(before);
 });

@@ -13,7 +13,11 @@ export const boardingStation = (size: Size) => -size.lengthM * 0.09;
 const ladderZ = (size: Size) => -size.lengthM * 0.08;
 const ladderX = (size: Size) => size.beamM / 2 + 0.31;
 const scaleY = (size: Size) => Math.max(0.6, size.lengthM / 30);
-const railHeight = (size: Size, z: number) => (3.18 + 1.96 * ((-2 * z) / size.lengthM) ** 1.4) * scaleY(size);
+/** The sheer of `rushRails.ts`: it rises aft and, less, towards the bow. */
+const railHeight = (size: Size, z: number) => {
+  const s = (2 * z) / size.lengthM;
+  return (3.18 + 1.96 * Math.max(0, -s) ** 1.4 + 0.89 * Math.max(0, s) ** 2) * scaleY(size);
+};
 const top = (size: Size) => railHeight(size, ladderZ(size)) + 0.08;
 const sole = 0.14;
 

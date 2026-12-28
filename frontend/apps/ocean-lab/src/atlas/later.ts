@@ -37,6 +37,30 @@ export function idle() {
 export const twice = <T>(load: () => Promise<T>, pauseMs = 400) =>
   load().catch(() => new Promise((resolve) => setTimeout(resolve, pauseMs)).then(load));
 
+/**
+ * Loads a part when it is first wanted and tries again when that failed: after 5 s, then twice as long each
+ * time, up to a minute. The answer says whether the part is there.
+ */
+export function onDemand(load: () => Promise<void>, now = () => performance.now()) {
+  let state: 'idle' | 'busy' | 'here' = 'idle',
+    notBefore = 0,
+    pauseMs = 5000;
+  return () => {
+    if (state === 'idle' && now() >= notBefore) {
+      state = 'busy';
+      load().then(
+        () => void (state = 'here'),
+        () => {
+          state = 'idle';
+          notBefore = now() + pauseMs;
+          pauseMs = Math.min(60_000, pauseMs * 2);
+        },
+      );
+    }
+    return state === 'here';
+  };
+}
+
 /** One file at a time, between frames. A failure waits for the player to open that part. */
 export async function loadLater(parts = later, pause = idle) {
   for (const load of parts) {

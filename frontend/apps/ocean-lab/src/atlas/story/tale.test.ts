@@ -66,6 +66,20 @@ describe('what lies on the water', () => {
     expect(taleAt(undefined, state, now, at, deep)).toMatchObject({ id: 'lamps-vigil', at, mark: 'return' });
     expect(taleAt(undefined, state, now, { x: at.x + 20_000, z: at.z }, deep)).toBeUndefined();
   });
+  it('is whichever is nearest, so that a chance meeting never hides a promise she has come to keep', () => {
+    const at = offshore('planier', deep)!;
+    const vigil = thread('lamps-vigil', { place: 'planier' });
+    const chance = { ...wreck, x: at.x + 908, z: at.z };
+    const state = with_({ open: chance, threads: [vigil] });
+    expect(taleAt(undefined, state, now, at, deep)?.id).toBe('lamps-vigil');
+    const there = taleAt(undefined, state, now, { x: at.x + 860, z: at.z }, deep);
+    expect(there?.id).toBe('wreck-shallows');
+    // Stripped with the promise in sight: she is seen to go down, then the promise is next.
+    const after = with_({ threads: [vigil], done: [['wreck-shallows', 'salvage', 0, now, 'venice']] });
+    const end = taleAt(there, after, now, { x: at.x + 820, z: at.z }, deep);
+    expect(end).toMatchObject({ id: 'wreck-shallows', choice: 'salvage' });
+    expect(taleAt(end, after, now, { x: at.x + 300, z: at.z }, deep)?.id).toBe('lamps-vigil');
+  });
   it('is reached from beside it, on the side she comes from', () => {
     expect(alongside({ at: { x: 800, z: 0 } }, here)).toEqual({ x: 705, z: 0 });
     expect(alongside({ at: { x: 50, z: 0 } }, here)).toBe(here);

@@ -10,13 +10,15 @@ Each of the 13 encounters at sea has a scene of its own: the nine that turn up, 
 
 - **Hulls** are the ships of the fleet with their own rig, wear and flag. They ride the shared waves and leave a wake. The wreck on the sandbar is a three-master with her hull holed and her canvas torn. She lies on her side and no longer lifts to the sea.
 - **Small things** are painted in code, like the rescue boat: casks, planks, a sandbar, a rock with a lantern, a swimmer, a new volcano. Those that a wave would hide are drawn larger than life.
-- **The choice is played.** It begins when the page closes, so that the captain sees it. The stripped wreck goes down, a boat sails off, a cask is taken aboard, candles light one after another. What is left stays until the ship is 1,800 m away. Reduced motion skips to the result.
+- **The choice is played.** It begins when the page closes, so that the captain sees it. The stripped wreck goes down, a boat sails off, a cask is taken aboard, candles light one after another. What is left stays until the ship is 1,800 m away. With reduced motion only the result is shown.
 - **Sail there** ends 95 m short of the mark, beside the scene. The page opens within 200 m of it. The server's own limit of 690 m has not changed.
-- **A promise off a named place** has its scene in open water near the anchorage, found on the client and marked from 9 km. The server still asks only that the ship is within 2,500 m of the place.
+- **A promise off a named place** has its scene in open water near the anchorage, found on the client. The helm leads there from 9 km, the sign over the water shows from 4 km, and both charts show it from anywhere. The server still asks only that the ship is within 2,500 m of the place.
 
 All of this is scenery. The server, the rules and the messages know nothing of it, and one ship's captain sees only their own. A ship can sail through a scene: movement belongs to the server, and a hull that only one player sees must not stop anybody.
 
-The scenes and their code load with the first story. At most one is built at a time. A new kind of scene needs an entry in `stagings.ts` and, for a new shape, a function in [`props.ts`](../frontend/apps/ocean-lab/src/atlas/story/scenes/props.ts).
+One scene is built at a time: the nearest, and a promise before something new. The scene just decided stays until the ship is clearly nearer to another. So a chance meeting never hides the people a captain came to see, and a wreck is seen to go down.
+
+The code loads in the background once the helm is ready, or with the first story when that comes sooner. A failed download is tried again after a growing pause. A hull that does not arrive is replaced by a painted boat of her size until she does, so nobody is sent to empty water. A new kind of scene needs an entry in `stagings.ts` and, for a new shape, a function in [`props.ts`](../frontend/apps/ocean-lab/src/atlas/story/scenes/props.ts).
 
 ## In town
 

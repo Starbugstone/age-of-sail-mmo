@@ -16,6 +16,8 @@ export interface Marked {
   readonly mark: QuestMark;
 }
 
+/** Room for the sign and its words when a mast close by reaches out of the picture. */
+const TOP_PX = 76;
 /** The sign over whoever waits on the water or on the quay. One DOM label, no draw call. The card beside the helm says the same. */
 export class SeaMark {
   private readonly label = document.createElement('div');
@@ -35,13 +37,18 @@ export class SeaMark {
     this.sign.className = 'quest-mark';
     this.label.append(this.sign, this.name, this.range);
     canvas.after(this.label);
+    this.resize();
+  }
+
+  resize() {
+    this.viewport.width = this.canvas.clientWidth;
+    this.viewport.height = this.canvas.clientHeight;
   }
 
   project(mark: Marked | undefined, pos: Vec2, origin: Vec2, heightM = 7) {
     const away = mark?.at ? Math.hypot(mark.at.x - pos.x, mark.at.z - pos.z) : Infinity;
     if (!mark?.at || away > REACH_M) return this.hide();
-    this.viewport.width = this.canvas.clientWidth;
-    this.viewport.height = this.canvas.clientHeight;
+    if (this.viewport.width < 2 || this.viewport.height < 2) this.resize();
     this.point.set(mark.at.x - origin.x, heightM, mark.at.z - origin.z);
     const { x, y, z } = Vector3.ProjectToRef(
       this.point,
@@ -50,13 +57,13 @@ export class SeaMark {
       this.viewport,
       this.point,
     );
-    if (!(z >= 0 && z <= 1 && x > 12 && x < this.viewport.width - 12 && y > 40)) return this.hide();
+    if (!(z >= 0 && z <= 1 && x > 12 && x < this.viewport.width - 12 && y < this.viewport.height)) return this.hide();
     const range = away > 60 ? portRange(away) : '';
     if (this.sign.textContent !== questSign[mark.mark]) this.sign.textContent = questSign[mark.mark];
     if (this.name.textContent !== mark.title) this.name.textContent = mark.title;
     if (this.range.textContent !== range) this.range.textContent = range;
     this.label.hidden = false;
-    this.label.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    this.label.style.transform = `translate3d(${x.toFixed(1)}px, ${Math.max(TOP_PX, y).toFixed(1)}px, 0) translate(-50%, -100%)`;
   }
   hide() {
     if (!this.label.hidden) this.label.hidden = true;

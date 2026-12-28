@@ -70,7 +70,7 @@ import type { StoryScene } from './story/scenes/storyScene';
 import type { Tale } from './story/tale';
 import type { QuestMark } from './quest/questMark';
 import { turnOut } from './story/turnOut';
-import { twice } from './later';
+import { onDemand } from './later';
 import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
 import limits from '@shared/data/sailing/navigation.json';
 import movement from '@shared/data/sailing/movement.json';
@@ -601,19 +601,17 @@ export async function sail(
   ocean.addWakeSource(wake);
   const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
   let seaMark: SeaMark | undefined;
-  let seal: Promise<void> | undefined;
   let scenery: StoryScene | undefined;
-  let stagehands: Promise<void> | undefined;
-  const loadScenery = async () => {
-    const { createStoryScene } = await twice(() => import('./story/scenes/storyScene'));
+  const loadScenery = onDemand(async () => {
+    const { createStoryScene } = await import('./story/scenes/storyScene');
     if (listeners.signal.aborted) return;
     scenery = createStoryScene({ scene, ocean, sampler: ocean.sampler, assetBaseUrl, quality: () => quality });
-  };
+  });
   /** The sign and the scenes load with the first story that waits. */
-  const loadSeal = async () => {
-    const { SeaMark } = await twice(() => import('./story/seaMark'));
+  const loadSign = onDemand(async () => {
+    const { SeaMark } = await import('./story/seaMark');
     if (!listeners.signal.aborted) seaMark = new SeaMark(scene, canvas);
-  };
+  });
   let dress = '';
   const portNames = new PortNameplates(scene, canvas, ui.placeNote, ui.questPorts);
   // Leave the compass and the warning line clear in both fleet layers,
@@ -1530,6 +1528,7 @@ export async function sail(
       engine.setHardwareScalingLevel(renderScale(quality) / pacer.scale);
       waypoint.resize(canvas);
       portNames.resize();
+      seaMark?.resize();
       session?.resize();
       merchants.resize();
     },
@@ -1896,7 +1895,7 @@ export async function sail(
         weather: environment.optics.climate.weather,
       });
       const tale = ui.tale?.();
-      if (tale) stagehands ??= loadScenery().catch(() => void (stagehands = undefined));
+      if (tale) loadScenery();
       scenery?.update(ctx, tale, m.pos, origin);
       beast?.update(ctx);
       combat?.update(ctx);
@@ -1910,7 +1909,7 @@ export async function sail(
     if (signs && ui.atHelm()) portNames.project(m.pos, origin, environment.isDark, reducedMotion);
     else portNames.hide();
     const mark = signs ? ui.storyMark?.() : undefined;
-    if (mark) seal ??= loadSeal().catch(() => undefined);
+    if (mark) loadSign();
     seaMark?.project(mark, m.pos, origin, mark?.id ? scenery?.signM(mark.id) : undefined);
     if (now - lastSave > 10000) {
       save();

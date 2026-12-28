@@ -61,7 +61,10 @@ interface Actor {
   update(beat: Beat): void;
   hide(): void;
   dispose(): void;
+  /** Whether a hull of the fleet is to be seen now. */
+  hull?(): Hull;
 }
+type Hull = 'coming' | 'drawn' | 'stand-in' | 'gone';
 
 /** Lays a mesh on the slope of the sea. */
 function settle(node: TransformNode, sampler: WaveSampler, b: Beat, sinkM: number, follow: number) {
@@ -81,6 +84,11 @@ const lean = new Quaternion(),
   yaw = new Quaternion(),
   axis = new Vector3();
 
+/** Longer than any end takes to play: what was decided before it was drawn has ended. */
+const OVER_SEC = 3600;
+/** A hull that did not arrive is asked for again after each of these. */
+const AGAIN_SEC = [4, 15, 60];
+
 /** How far a sinking thing has gone, 0 to 1. */
 const going = (b: Beat, sec: number) =>
   b.exit === 'sink' ? (b.ctx.reducedMotion ? 1 : Math.min(1, b.after / sec)) : 0;
@@ -90,7 +98,12 @@ function floatActor(part: FloatPart, host: Host, paint: StandardMaterial): Actor
   if (part.shape === 'candles') return vigil(part, host, paint);
   const mesh = shapeMesh(part.shape, paint);
   mesh.scaling.setAll(part.size ?? 1);
-  const lamp = part.shape === 'skerry' ? createFlames(scene, [[0, 0, 0]], 1.5) : undefined;
+  const lamp =
+    part.shape === 'skerry'
+      ? createFlames(scene, [[0, 0, 0]], 1.5)
+      : part.shape === 'new-island'
+        ? createFlames(scene, [[0, 0, 0]], 15)
+        : undefined;
   if (lamp) lamp.mesh.parent = mesh;
   return {
     update(b) {
@@ -104,9 +117,10 @@ function floatActor(part: FloatPart, host: Host, paint: StandardMaterial): Actor
         mesh.rotation.y = b.heading;
       } else settle(mesh, sampler, b, (part.sinkM ?? 0) + gone * gone * 6, 0.8);
       // The boy swings it, as a lantern swings on the horn of a cow.
-      const swing = b.ctx.reducedMotion ? 0 : 0.24 * Math.sin(b.ctx.timeSec * 1.9);
-      lamp?.mesh.position.set(skerryLamp[0] + swing, skerryLamp[1] + 0.12 * swing * swing, skerryLamp[2]);
-      lamp?.update(0.35 + 0.65 * b.night, b.ctx.timeSec);
+      const swing = b.ctx.reducedMotion || part.shape !== 'skerry' ? 0 : 0.24 * Math.sin(b.ctx.timeSec * 1.9);
+      if (part.shape === 'new-island') lamp?.mesh.position.set(0, 12, 0);
+      else lamp?.mesh.position.set(skerryLamp[0] + swing, skerryLamp[1] + 0.12 * swing * swing, skerryLamp[2]);
+      lamp?.update((0.35 + 0.65 * b.night) * b.opacity, b.ctx.timeSec);
     },
     hide: () => mesh.setEnabled(false),
     dispose() {
@@ -138,7 +152,7 @@ function vigil(part: FloatPart, { scene, sampler }: Host, paint: StandardMateria
         mesh.setEnabled(b.opacity > 0.01);
         mesh.visibility = b.opacity;
         settle(mesh, sampler, { ...b, x: b.x + out.x, z: b.z + out.z }, 0, 1);
-        flames.update(Math.max(0, (lit - i) / 8), b.ctx.timeSec);
+        flames.update(Math.min(CANDLES, Math.max(0, (lit - i) / 8)), b.ctx.timeSec);
       }
     },
     hide: () => groups.forEach(({ mesh }) => mesh.setEnabled(false)),
@@ -194,6 +208,25 @@ function plumeActor(part: PlumePart, { scene }: Host): Actor {
   };
 }
 
+/** The painted boat at the size of the hull that did not arrive, so that nobody is sent to empty water. */
+function standIn(part: ShipPart, { sampler }: Host, paint: StandardMaterial) {
+  const mesh = boatMesh({ people: [], mast: 'whole' }, paint);
+  mesh.scaling.setAll(HULLS[part.hull]!.lengthM / 5.6);
+  return {
+    update(b: Beat, opacity: number, gone: number) {
+      const shown = opacity > 0 && gone < 1;
+      mesh.setEnabled(shown);
+      if (!shown) return;
+      mesh.visibility = opacity;
+      settle(mesh, sampler, b, 17 * gone ** 2.2, 0.6);
+      if (!part.aground) return;
+      Quaternion.RotationYawPitchRollToRef(b.heading, -part.aground.pitch, part.aground.list, mesh.rotationQuaternion!);
+      mesh.position.y = -17 * gone ** 2.2;
+    },
+    mesh,
+  };
+}
+
 /** A ship of the fleet's own models. She comes when her model has loaded; the rest of the scene does not wait. */
 function shipActor(part: ShipPart, id: string, host: Host, paint: StandardMaterial): Actor {
   const { scene, ocean, sampler } = host;
@@ -202,54 +235,93 @@ function shipActor(part: ShipPart, id: string, host: Host, paint: StandardMateri
     buoyancy: ReturnType<typeof createBuoyancy> | undefined,
     crowd: Mesh | undefined,
     unregister: (() => void) | undefined,
+    stand: ReturnType<typeof standIn> | undefined,
+    quality: QualityPreset | undefined,
     disposed = false,
+    /** Failed loads so far, and when to ask again once one has failed. */
+    failed = 0,
+    waiting = false,
+    askAt = NaN,
+    seen: Hull = 'coming',
     born = NaN,
     shownAt = -1;
-  loadLabShip(scene, {
-    id: part.hull,
-    instanceId: 'story-' + id,
-    quality: host.quality(),
-    traffic: true,
-    ...(part.rig && { rig: part.rig }),
-    ...(part.livery && { livery: part.livery }),
-    assetBaseUrl: host.assetBaseUrl,
-  }).then(
-    (loaded) => {
-      if (disposed) return loaded.dispose();
-      ship = loaded;
-      loaded.root.setEnabled(false);
-      buoyancy = createBuoyancy(loaded.spec, sampler, HULLS[part.hull]);
-      if (part.crowd) {
-        crowd = crowdMesh(host.quality() === 'low' ? Math.ceil(part.crowd / 2) : part.crowd, loaded.spec, paint);
-        crowd.parent = loaded.root;
-      }
-      // A hull that lies in the water keeps it out of her hold. A wreck does not.
-      if (!part.aground)
-        unregister = ocean.addWakeSource({
-          get pose() {
-            return place.afloat ? loaded.pose : undefined;
-          },
-          afloat: () => place.afloat,
-          position: () => place.pos,
-          headingRad: () => place.headingRad,
-          speedMs: () => place.speedMs,
-          lengthM: loaded.spec.lengthM,
-          beamM: loaded.spec.beamM,
-        });
-    },
-    (error: unknown) => {
-      if (!disposed) console.warn('A ship of this story could not be drawn', error);
-    },
-  );
+  const load = () =>
+    loadLabShip(scene, {
+      id: part.hull,
+      instanceId: 'story-' + id,
+      quality: host.quality(),
+      traffic: true,
+      ...(part.rig && { rig: part.rig }),
+      ...(part.livery && { livery: part.livery }),
+      assetBaseUrl: host.assetBaseUrl,
+    }).then(arrived, (error: unknown) => {
+      if (disposed) return;
+      if (!failed++) console.warn('A ship of this story could not be drawn yet', error);
+      waiting = true;
+    });
+  /** A new preset, or a hull that has just come. */
+  function suit(loaded: ShipVisual) {
+    const now = host.quality();
+    if (now === quality) return;
+    const crew = part.crowd && (now === 'low' ? Math.ceil(part.crowd / 2) : part.crowd);
+    if (crew && (!crowd || (now === 'low') !== (quality === 'low'))) {
+      crowd?.dispose();
+      crowd = crowdMesh(crew, loaded.spec, paint);
+      crowd.parent = loaded.root;
+      shownAt = -1;
+    }
+    quality = now;
+    loaded.setQuality(now);
+    buoyancy?.setQuality?.(now);
+  }
+  function arrived(loaded: ShipVisual) {
+    if (disposed) return loaded.dispose();
+    ship = loaded;
+    loaded.root.setEnabled(false);
+    buoyancy = createBuoyancy(loaded.spec, sampler, HULLS[part.hull]);
+    // A hull that lies in the water keeps it out of her hold. A wreck does not.
+    if (!part.aground)
+      unregister = ocean.addWakeSource({
+        get pose() {
+          return place.afloat ? loaded.pose : undefined;
+        },
+        afloat: () => place.afloat,
+        position: () => place.pos,
+        headingRad: () => place.headingRad,
+        speedMs: () => place.speedMs,
+        lengthM: loaded.spec.lengthM,
+        beamM: loaded.spec.beamM,
+      });
+  }
+  void load();
   return {
     update(b) {
-      if (!ship || !buoyancy) return;
       const { ctx } = b;
-      if (Number.isNaN(born)) born = ctx.timeSec;
       const gone = going(b, 34);
+      if (waiting) {
+        waiting = false;
+        askAt = ctx.timeSec + (AGAIN_SEC[failed - 1] ?? Infinity);
+      }
+      if (ctx.timeSec >= askAt) {
+        askAt = NaN;
+        void load();
+      }
+      if (!ship || !buoyancy) {
+        if (failed) {
+          stand ??= standIn(part, host, paint);
+          stand.update(b, b.opacity, gone);
+          seen = stand.mesh.isEnabled() ? 'stand-in' : 'gone';
+        }
+        return;
+      }
+      stand?.mesh.dispose();
+      stand = undefined;
+      suit(ship);
+      if (Number.isNaN(born)) born = ctx.timeSec;
       const opacity = Math.round(20 * b.opacity * ramp(0, FADE_SEC, ctx.timeSec - born)) / 20;
       const shown = opacity > 0 && gone < 1;
       place.afloat = shown;
+      seen = shown ? 'drawn' : gone < 1 && !b.exit ? 'coming' : 'gone';
       ship.root.setEnabled(shown);
       if (!shown) return;
       if (opacity !== shownAt) {
@@ -300,10 +372,13 @@ function shipActor(part: ShipPart, id: string, host: Host, paint: StandardMateri
     hide() {
       place.afloat = false;
       ship?.root.setEnabled(false);
+      stand?.mesh.setEnabled(false);
     },
+    hull: () => seen,
     dispose() {
       disposed = true;
       unregister?.();
+      stand?.mesh.dispose();
       crowd?.dispose();
       ship?.dispose();
     },
@@ -347,7 +422,7 @@ export function createStoryScene(host: Host) {
       toward: Math.atan2(pos.x - tale.at.x, pos.z - tale.at.z),
       since: timeSec,
       // Decided before it was drawn: there is nothing left to play.
-      chosen: tale.choice ? -Infinity : NaN,
+      chosen: tale.choice ? timeSec - OVER_SEC : NaN,
       actors: staging.parts.map((part, i) => ({ part, actor: build(part, tale.id + i, host, paint) })),
       paint,
     };
@@ -355,7 +430,13 @@ export function createStoryScene(host: Host) {
   return {
     /** How high the sign over it hangs. */
     signM: (id: string) => stagings[id]?.signM ?? 7,
-    inspect: () => set && { id: set.tale.id, choice: set.tale.choice, parts: set.actors.length },
+    inspect: () =>
+      set && {
+        id: set.tale.id,
+        choice: set.tale.choice,
+        parts: set.actors.length,
+        hulls: set.actors.flatMap(({ actor }) => (actor.hull ? [actor.hull()] : [])),
+      },
     update(ctx: FrameContext, tale: Tale | undefined, pos: Vec2, origin: Vec2) {
       if (!tale || tale.id !== set?.tale.id || tale.at.x !== set.tale.at.x || tale.at.z !== set.tale.at.z) {
         strike();
@@ -391,7 +472,7 @@ export function createStoryScene(host: Host) {
           opacity:
             shown *
             (exit === 'taken' ? 1 - ramp(0, ctx.reducedMotion ? 0.01 : 2.4, after) : 1) *
-            (run ? 1 - ramp(900, 1200, run) : 1),
+            (run ? (ctx.reducedMotion ? 0 : 1 - ramp(900, 1200, run)) : 1),
           after,
           exit,
           night,

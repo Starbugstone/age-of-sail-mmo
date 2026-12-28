@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { drawInset, type ShipMark } from './chart';
+import { drawInset, questSpot, type ShipMark } from './chart';
 
 // The package's index also brings its .vue parts, which only the app's build reads.
 vi.mock('@aos/ui', () => ({
@@ -89,4 +89,19 @@ it('draws again only when something on it moved', () => {
   expect(calls).toEqual([]);
   drawInset(canvas, view, { ...ship, contacts: [{ x: pos.x - 500, z: pos.z, name: 'Santa Rita' }] });
   expect(at('arc', 75, 100)).toBe(true);
+});
+
+it('keeps the sign of a far quest inside the brass, on its bearing', () => {
+  for (const [x, y] of [
+    [9000, 9000],
+    [-9000, 400],
+    [85, -9000],
+  ] as const) {
+    const round = questSpot({ x, y }, 170, 170, true);
+    expect(Math.hypot(round.x - 85, round.y - 85) + 8).toBeLessThan(85);
+    expect(Math.atan2(round.y - 85, round.x - 85)).toBeCloseTo(Math.atan2(y - 85, x - 85));
+    const square = questSpot({ x, y }, 300, 120, false);
+    expect(square.x >= 8 && square.x <= 292 && square.y >= 8 && square.y <= 112).toBe(true);
+  }
+  expect(questSpot({ x: 90, y: 60 }, 170, 170, true)).toEqual({ x: 90, y: 60 });
 });
