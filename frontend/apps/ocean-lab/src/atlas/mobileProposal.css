@@ -575,6 +575,60 @@
     padding: 4px;
   }
 }
+/* The middle of a short screen belongs to the people waiting at the gangway. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
+  .sailing.compact:has(.shore .errands) .slip {
+    top: 0;
+  }
+  .sailing.compact:has(.shore .errands) .slip .paper {
+    padding: 5px 9px;
+    gap: 7px;
+  }
+  .sailing.compact:has(.shore .errands) .slip :is(.face, .picture) {
+    width: 44px;
+  }
+  .sailing.compact:has(.shore .errands) .slip strong {
+    font-size: 15px;
+  }
+  .sailing.compact .shore .quay footer:has(.errands) .pill.ashore {
+    position: absolute;
+    left: 8px;
+    bottom: 86px;
+    max-width: 29%;
+  }
+  .sailing.compact .shore .quay footer:has(.errands) .notices {
+    margin-left: 30%;
+    max-width: 70%;
+  }
+  .sailing.compact .shore .quay footer:has(.errands) .call {
+    gap: 5px;
+    padding: 4px 5px;
+    font-size: 12px;
+  }
+  .sailing.compact .shore .quay footer:has(.errands) .call strong {
+    font-size: 14px;
+  }
+  .sailing.compact .shore .quay footer:has(.errands) .call button {
+    padding-inline: 5px;
+  }
+}
+/* Give the people a scrollable strip of their own above the six doors. */
+@media (orientation: portrait), (max-width: 539px) {
+  .sailing.compact .shore .quay footer nav:has(.errands) {
+    flex-wrap: wrap;
+  }
+  .sailing.compact .shore .quay footer nav .errands {
+    width: 100%;
+    grid-column: 1 / -1;
+    max-width: 100%;
+  }
+  .sailing.compact .shore .quay footer nav .errands button {
+    flex: 1 0 45%;
+    flex-direction: row;
+    min-height: 44px;
+    height: 44px;
+  }
+}
 /* One row where it fits leaves more of the town in view. */
 @media (min-width: 380px) and (max-width: 680px) {
   .sailing.compact .shore .quay footer nav {
@@ -606,6 +660,22 @@
     width: min(100%, 750px);
     grid-template-columns: repeat(6, minmax(0, 1fr));
     box-sizing: border-box;
+  }
+  .sailing.compact .shore .quay footer nav:has(.errands) {
+    grid-template-columns: minmax(104px, 1.35fr) repeat(6, minmax(0, 1fr));
+  }
+  .sailing.compact .shore .quay footer nav .errands {
+    grid-column: auto;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .sailing.compact .shore .quay footer nav .errands button {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  /* A slice of the next one shows that there is more to scroll to. */
+  .sailing.compact .shore .quay footer nav .errands button:not(:only-child) {
+    flex-basis: 86%;
   }
   .sailing.compact .shore .quay footer nav button {
     padding: 4px;

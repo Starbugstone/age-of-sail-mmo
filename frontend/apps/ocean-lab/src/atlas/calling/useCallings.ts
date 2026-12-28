@@ -30,6 +30,7 @@ import {
   type TaskState,
 } from './callingRules';
 import { onCalling, readSoloCalling } from './soloCalling';
+import { quayWork } from './quayWork';
 import type { CallingOrder } from './soloOrders';
 
 /** `calling` in the answer to an action, or `GET /api/v1/captain/calling` (docs/api.md#commissions). */
@@ -264,6 +265,7 @@ export function useCallings(o: {
       return unchosen(record.value).length ? 'A trait to choose' : '';
     }),
     quay,
+    giver: quayWork(quay, task),
     /** At the helm the board calls only to a captain who has never taken a paper. */
     quayAtHelm: computed(() =>
       quay.value?.kind === 'board' && Object.keys(record.value.xp).length ? undefined : quay.value,

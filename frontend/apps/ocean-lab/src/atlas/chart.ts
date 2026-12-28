@@ -1,3 +1,5 @@
+import { questSign } from './quest/questMark';
+import type { QuestPin } from './quest/questPins';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
 import type atlas from '@shared/data/world/mediterranean/atlas.json';
@@ -36,6 +38,8 @@ export const coordinates = (p: Vec2) => ({
   lon: manifest.originLon + p.x / east,
 });
 export interface ShipMark {
+  /** Where somebody waits for the captain, for the small chart. */
+  quests?: readonly QuestPin[];
   message?: string;
   anchored?: boolean;
   bank?: Bank;
@@ -289,11 +293,12 @@ function layCoast(ctx: CanvasRenderingContext2D, view: ChartView, screen: Viewpo
 
 const lastInset = new WeakMap<HTMLCanvasElement, string>();
 /** Everything the small chart shows, to the quarter pixel and the degree. */
-function insetState(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) {
+function insetState(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark, round: boolean) {
   const step = view.spanM / (canvas.clientWidth || 1) / 4;
   const spot = (p: Vec2) => Math.round(p.x / step) + ',' + Math.round(p.z / step);
   return [
     !!loadedCoast(),
+    round,
     canvas.clientWidth,
     canvas.clientHeight,
     devicePixelRatio,
@@ -302,12 +307,13 @@ function insetState(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) 
     Math.floor((ship.utcMs ?? 0) / 60000),
     ...(ship.legs ?? (ship.target ? [ship.target] : [])).map(spot),
     ...(ship.contacts ?? []).map(spot),
+    ...(ship.quests ?? []).map(({ at, mark }) => mark + spot(at)),
   ].join(' ');
 }
 
 /** The small chart beside the helm: the water round the ship, its grounds and its course. Drawn only when it would change. */
-export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) {
-  const state = insetState(canvas, view, ship);
+export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark, round = false) {
+  const state = insetState(canvas, view, ship, round);
   if (lastInset.get(canvas) === state) return;
   const sheet = layPaper(canvas, view);
   if (!sheet) return;
@@ -334,6 +340,37 @@ export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: Ship
   drawContacts(ctx, ship, at, project);
   drawCourse(ctx, ship, at, project, true);
   drawShip(ctx, at, ship.headingRad, 1);
+  for (const quest of ship.quests ?? []) drawQuest(ctx, project(quest.at), questSign[quest.mark], w, h, round);
+}
+
+/** Where a sign stands on the small chart. One beyond the edge stands on it, inside the brass, and shows the way. */
+export function questSpot({ x, y }: Point, w: number, h: number, round: boolean): Point {
+  const cx = w / 2,
+    cy = h / 2,
+    dx = x - cx,
+    dy = y - cy;
+  const share = round
+    ? (Math.min(cx, cy) - QUEST_R - 5) / (Math.hypot(dx, dy) || 1)
+    : Math.min((cx - QUEST_R - 2) / (Math.abs(dx) || 1), (cy - QUEST_R - 2) / (Math.abs(dy) || 1));
+  const k = Math.min(1, share);
+  return { x: cx + dx * k, y: cy + dy * k };
+}
+const QUEST_R = 8;
+/** The gilt sign of `quest/questMark.css`. */
+function drawQuest(ctx: CanvasRenderingContext2D, at: Point, sign: string, w: number, h: number, round: boolean) {
+  const { x: px, y: py } = questSpot(at, w, h, round);
+  ctx.beginPath();
+  ctx.arc(px, py, QUEST_R, 0, Math.PI * 2);
+  ctx.fillStyle = '#f0bd49';
+  ctx.strokeStyle = '#3b2408';
+  ctx.lineWidth = 1.6;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#33200a';
+  ctx.font = '800 13px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(sign, px, py + 0.5);
 }
 
 function drawReef(ctx: CanvasRenderingContext2D, { x, y }: Point, radius: number) {

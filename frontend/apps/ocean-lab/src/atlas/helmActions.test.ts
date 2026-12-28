@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { helmActions, helmSlip, quayAdvice } from './helmActions';
+import type { Call } from './story/useStories';
 import { outpostById } from './outposts';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
@@ -189,22 +190,26 @@ describe('advice on docking', () => {
 });
 
 describe('the slip above the helm', () => {
-  const at = { crisis: false, docked: true, work: false };
+  const slip = (o: { crisis?: boolean; docked?: boolean; story?: Call['kind']; far?: boolean; work?: boolean }) =>
+    helmSlip({ crisis: false, docked: true, work: false, ...o, story: o.story && { kind: o.story, far: o.far } });
   it('lets work on the quay be seen past a greeting, and not past a story', () => {
-    expect(helmSlip({ ...at, story: 'greeting', work: true })).toBe('work');
-    expect(helmSlip({ ...at, story: 'greeting' })).toBe('greeting');
-    expect(helmSlip({ ...at, story: 'meet', work: true })).toBe('story');
-    expect(helmSlip({ ...at, story: 'sight', work: true })).toBe('story');
-    expect(helmSlip({ ...at, work: true })).toBe('work');
-    expect(helmSlip(at)).toBeUndefined();
+    expect(slip({ story: 'greeting', work: true })).toBe('work');
+    expect(slip({ story: 'greeting' })).toBe('greeting');
+    expect(slip({ story: 'meet', work: true })).toBe('story');
+    expect(slip({ story: 'sight', work: true })).toBe('story');
+    expect(slip({ work: true })).toBe('work');
+    expect(slip({})).toBeUndefined();
   });
   it('puts a town in need first, but at sea behind a story', () => {
-    const near = { ...at, crisis: true, work: true };
+    const near = { crisis: true, work: true };
     for (const story of ['meet', 'sail', 'sight', 'greeting', undefined] as const)
-      expect(helmSlip({ ...near, story }), story).toBe('crisis');
+      expect(slip({ ...near, story }), story).toBe('crisis');
     // Within nine kilometres of the town its slip never goes, so behind it a sighting could not be opened at all.
     for (const story of ['meet', 'sail', 'sight'] as const)
-      expect(helmSlip({ ...near, docked: false, story }), story).toBe('story');
-    expect(helmSlip({ ...near, docked: false })).toBe('crisis');
+      expect(slip({ ...near, docked: false, story }), story).toBe('story');
+    expect(slip({ ...near, docked: false })).toBe('crisis');
+    // A promise kilometres away leads there for the whole crossing, and must not hide the town all that time.
+    expect(slip({ ...near, docked: false, story: 'sail', far: true })).toBe('crisis');
+    expect(slip({ docked: false, story: 'sail', far: true })).toBe('story');
   });
 });

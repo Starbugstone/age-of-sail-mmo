@@ -87,6 +87,10 @@ import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
+import type { Marked } from './story/seaMark';
+import { onePerPort, portMarks, type QuestPin } from './quest/questPins';
+import { workTitle } from './calling/callingGuide';
+import { portOf, turning } from './calling/callingRules';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import { goalPursuit, workPursuit } from './captainLog/pursuit';
 import { loadBoards, useCallings } from './calling/useCallings';
@@ -100,7 +104,7 @@ import { crisisRibbon } from './crisis/crisisWords';
 import CrisisCall from './crisis/CrisisCall.vue';
 import { towns } from './directory';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
-import { coordinates, drawInset, type Town } from './chart';
+import { coordinates, drawInset, waterfront, type Town } from './chart';
 import { useHeight } from './useHeight';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
@@ -300,7 +304,8 @@ async function openMenu(wind = false) {
   menu.value = true;
   await nextTick();
   menuButton.value?.focus({ preventScroll: true });
-  if (inset.value && insetView.value && ship.value) drawInset(inset.value, insetView.value, ship.value);
+  if (inset.value && insetView.value && insetShip.value)
+    drawInset(inset.value, insetView.value, insetShip.value, !compact.value);
   if (!tools.value) return;
   tools.value.scrollTop = 0;
   if (wind) tools.value.querySelector('.conditions')?.scrollIntoView({ block: 'start' });
@@ -420,6 +425,7 @@ const callings = useCallings({
   firstWork: captainLog.firstWork,
   live: seaLive,
 });
+const workCard = ref<InstanceType<typeof WorkCall>>();
 const { quay, quayAtHelm, title: callingTitle, note: workNote } = callings;
 const stories = useStories({
   online: services,
@@ -496,6 +502,33 @@ watch(company, (next) => game?.company(next));
 const pursuit = computed(() => {
   if (callings.tracked.value) return workPursuit(callings.tracked.value, callings.record.value);
   return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value) : undefined;
+});
+/** Where somebody waits for the captain: the stories, and the port that pays for the commission in hand. */
+const questPins = computed<readonly QuestPin[]>(() => {
+  const task = callings.task.value.now;
+  const end = task && turning(task) && task.end !== null && towns.find((t) => t.id === portOf(task, task.end!));
+  if (!end) return onePerPort(stories.pins.value);
+  return onePerPort([
+    ...stories.pins.value,
+    { key: task.key, mark: 'return', title: workTitle(task), at: waterfront(end), port: end.id },
+  ]);
+});
+const questPorts = computed(() => portMarks(questPins.value));
+/** What a story has put on the water. Its end waits until the page is closed, so that the captain sees it. */
+const taleHere = computed(() => {
+  const scene = stories.scene.value;
+  const reading = story.value?.kind === 'meet' && story.value.id === scene?.id;
+  return scene?.choice && reading ? { ...scene, choice: undefined } : scene;
+});
+/** The sign over it, or over the quay where somebody waits for a ship that has just tied up. */
+const questSignHere = computed<Marked | undefined>(() => {
+  if (!docked.value) return docking.value || combatHud.value ? undefined : stories.tale.value;
+  const work = callings.giver.value;
+  const waiting = work ? [...stories.givers.value, work] : stories.givers.value;
+  const first = waiting.find(({ mark }) => mark === 'return') ?? waiting[0];
+  return first && !('crew' in docked.value)
+    ? { at: waterfront(docked.value), title: first.title, mark: first.mark }
+    : undefined;
 });
 /** What wants the captain in the wardroom. */
 const officersNote = computed(() => {
@@ -626,7 +659,7 @@ const slip = computed(
     helmSlip({
       crisis: crisisHere.value,
       docked: !!docked.value,
-      story: storyCall.value?.kind,
+      story: storyCall.value,
       work: !!quayAtHelm.value,
     }),
 );
@@ -886,6 +919,7 @@ function depart(id: string) {
   flow.forget();
   toggleChart();
 }
+const insetShip = computed(() => ship.value && { ...ship.value, quests: questPins.value });
 const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 3400, rotationRad: 0 });
 async function plotInset(e: MouseEvent) {
   const el = inset.value;
@@ -1062,7 +1096,9 @@ onMounted(async () => {
         look: () => [captainLog.look(), stories.asks()].includes(true),
         crisis: () => crisis.asks(),
         trouble: () => crisisPage.value,
-        storyMark: () => (storyCall.value?.kind === 'sail' ? storyCall.value : undefined),
+        storyMark: () => questSignHere.value,
+        tale: () => taleHere.value,
+        questPorts: () => questPorts.value,
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         laden,
@@ -1101,8 +1137,8 @@ onMounted(async () => {
 });
 watchEffect(
   () => {
-    if (expanded.value && !chart.value && inset.value && insetView.value && ship.value)
-      drawInset(inset.value, insetView.value, ship.value);
+    if (expanded.value && !chart.value && inset.value && insetView.value && insetShip.value)
+      drawInset(inset.value, insetView.value, insetShip.value, !compact.value);
   },
   { flush: 'post' },
 );
@@ -1143,6 +1179,8 @@ onBeforeUnmount(() => {
     <ShoreVisit
       v-else-if="ashore && game"
       :town="ashore.town"
+      :stories="stories.givers.value"
+      :work="callings.giver.value"
       :book-change="ashore.bookChange"
       :market="ashore.market"
       :sea-news="seaNews"
@@ -1160,6 +1198,8 @@ onBeforeUnmount(() => {
       :blocked="logOpen || !!story || crisisOpen || banking"
       :bank-label="bankLabel"
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
+      @meet="openStory"
+      @work="workCard ? workCard.act() : openLog('Commissions')"
       @shown="townShown?.()"
       @bank="openBank"
       @choose="passBank"
@@ -1184,8 +1224,13 @@ onBeforeUnmount(() => {
             here
             @open="crisisOpen = true"
           />
-          <StoryCall v-if="storyCall && docked && !(compact && logNews.length)" :call="storyCall" @open="openStory" />
-          <WorkCall v-if="quay" :callings="callings" @open="openLog('Commissions')" />
+          <StoryCall
+            v-if="storyCall && docked && !(compact && logNews.length)"
+            quay
+            :call="storyCall"
+            @open="openStory"
+          />
+          <WorkCall v-if="quay" ref="workCard" :callings="callings" @open="openLog('Commissions')" />
         </div>
       </template>
       <template #table>
@@ -1597,7 +1642,7 @@ onBeforeUnmount(() => {
             @open="slipOpens.crisis"
           />
           <WorkCall v-else-if="slip === 'work'" :callings="callings" @open="slipOpens.work" />
-          <StoryCall v-else-if="slip && storyCall" :call="storyCall" @open="openStory" />
+          <StoryCall v-else-if="slip && storyCall" :quay="!!docked" :call="storyCall" @open="openStory" />
           <button
             v-for="action in quickActions"
             :key="action.kind"
@@ -1764,6 +1809,7 @@ onBeforeUnmount(() => {
       :utc-now="game?.utcNow"
       :focus="chartFocus"
       :goal="pursuit"
+      :quests="questPins"
       @close="toggleChart()"
       @ashore="land"
       @depart="depart"

@@ -7,7 +7,7 @@ Things that happen to a captain, decisions that stay made, and places worth the 
 - **Sights.** All 70 places of note and 32 landmarks have something to say to a ship that stops. Eleven coasts reward a captain who has stopped at every one.
 - **The ship.** Stories and coasts leave figureheads, sail emblems, lantern glass, hull trim, pennants and names. They are worn, never sold.
 
-Nothing interrupts. An offer at sea is a wax seal on the water and one line beside the helm. On the quay it is somebody waiting beside the harbour notes. Neither appears during a fight, a chase or a berthing. Opening one at sea heaves the ship to.
+Nothing interrupts. An offer at sea is [something to see on the water](quest-presence.md#at-sea) and one line beside the helm. On the quay it is [somebody standing there](quest-presence.md#in-town), with a card beside the harbour notes. Neither appears during a fight, a chase or a berthing. Opening one at sea heaves the ship to.
 
 ## Data
 
@@ -54,7 +54,7 @@ One set of pure rules is written twice: [`storyRules.ts`](../frontend/apps/ocean
 
 - **One offer at a time**, 25 to 45 minutes apart at sea and 15 to 30 on the quays. It fits the coast, the distance from port and the hour. An encounter that was decided never comes back.
 - **No second roll.** Each captain has a random seed that never leaves the server. The offer, its place and the end of every choice are functions of the seed and the encounter, so a reload, a second tab or a retry gives the same answer.
-- **At sea** the seal lies 700 to 1,000 m ahead in open water. The page opens it within 450 m. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
+- **At sea** the scene lies 700 to 1,000 m ahead in open water. The page opens it within 200 m, where the ship can see it. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
 - **Promises** wait in the captain's threads. A few expire, and then somebody has something to say about it at the next quay.
 - **Sights** need a ship at rest within 1,500 m of a landmark or 2,500 m of a place of note, or docked there.
 - **Standing** from all stories together stays within ±15 per fleet. The choices of all its captains, in the order they were made, count towards the one limit. The server tells a page when the other captains' choices moved it (`others`), so the preview and the log say what a choice really moves. A page asks again when a story opens, and the choices wait for the answer. When none comes, the page says that standing may move by less than shown. If the answer to a choice was lost and the story is opened again, the other choices are barred, and the one that was made stays open on that page: the server answers it again with what came of it, and takes nothing twice. On any other page it is barred too, and the log tells what came of it. The preview and the log leave out the other limit, the fleet's whole standing between −100 and 100, so near it a choice moves less than they say. What the page shows after the choice is what the server settled. The log works out older choices under today's rule, so one made when each captain had their own limit can show less than it moved then. Choices of the same millisecond count from the fewest points to the most.

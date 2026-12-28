@@ -942,3 +942,11 @@ A damaged save used to be read as far as it went, which lost bought goods or han
 ## 2026-12-28 · Real celestial positions from authoritative observer inputs
 
 The Mediterranean night sky uses a licensed real star catalogue and pinned Astronomy Engine calculations for the Moon and naked-eye planets. Server-synchronised UTC and the accepted captain trajectory supply the observer. The client calculates and renders visual celestial state, as it already does for the Sun. This adds no per-frame network work, persistent service or database mutation. Any future celestial-navigation gameplay requires independent server validation. Deterministic simulated meteors follow seasonal shower activity and shared Earth-centred event geometry; individual real-world meteors are not claimed to be predictable. Data licences, visual limits and verification are recorded in [sky provenance](provenance/sky.md).
+
+## 2026-12-28 · A quest can be seen where it asks for something
+
+A captain sent to a wreck found a label over empty water, and it went out as the ship came near. Somebody waiting in town was a line on a card. Every sea story now has [a scene](quest-presence.md#at-sea), and whoever has business with the captain [stands on the quay](quest-presence.md#in-town) under a **!** or a **?**.
+
+The scenes are client-side scenery built from ships and painters that the game already had, so they add no download of art and nothing for the server to keep. The cost is that a scene belongs to one captain. Two ships side by side do not see each other's wreck, and nobody can run into one. Making it solid would mean the server placing it for everyone, which is a different feature.
+
+The page used to open from 450 m, where a small boat is a few pixels. It now opens from 200 m. The rule on the server stays at 690 m, so no order that was accepted before is refused now.

@@ -9,18 +9,19 @@
   text-shadow:
     0 0 4px #0b1820,
     0 1px 2px #0b1820;
-  white-space: nowrap;
+  max-width: min(260px, 46vw);
+  width: max-content;
+  text-align: center;
+  text-wrap: balance;
   pointer-events: none;
 }
 .sea-mark[hidden] {
   display: none;
 }
-.sea-mark::after {
-  content: '';
-  width: 13px;
-  height: 13px;
-  border: 2px solid #f8d9c8;
-  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
-  background: radial-gradient(circle at 36% 30%, #c65540, #8c2716 58%, #651a0e);
-  box-shadow: 0 1px 4px #0009;
+.sea-mark small {
+  color: #f1dcae;
+  font: 700 12px/1.2 var(--m-sans, system-ui, sans-serif);
+}
+.sea-mark small:empty {
+  display: none;
 }

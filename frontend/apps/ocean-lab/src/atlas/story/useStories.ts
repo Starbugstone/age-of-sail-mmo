@@ -6,6 +6,7 @@ import { loadLater } from '../later';
 import { mass, soloInventory, soloPart, type Manifest } from '../markets';
 import { newCommandId, OrderRefused, read, requestInventory } from '../marketRequest';
 import type { Outpost } from '../outposts';
+import type { Giver, QuestMark } from '../quest/questMark';
 import type { Reading } from '../sailing';
 import type { SoloStore } from '../soloStore';
 import type { Dress } from './dress';
@@ -13,6 +14,8 @@ import type * as Engine from './engine';
 import { applyStory, type ServerStory, type StoryNews } from './serverStory';
 import type { Regard } from './storyData';
 import type { Situation } from './storyRules';
+import type { Tale } from './tale';
+import type { QuestPin } from '../quest/questPins';
 
 const LOOK_MS = 1000;
 /** How often the server is asked whether something waits at sea, once it is time. */
@@ -27,6 +30,9 @@ export interface Call {
   readonly at?: Vec2;
   readonly rangeM?: number;
   readonly tone?: Regard['tone'];
+  readonly mark?: QuestMark;
+  /** A promise whose place is still far off. It can wait for what is near. */
+  readonly far?: boolean;
 }
 /** What a choice came to, as the outcome page shows it. */
 export interface Told {
@@ -59,7 +65,7 @@ export function useStories(o: {
   /** A fight, a chase or a berth in hand: no new story begins. */
   busy(): boolean;
   /** Whether a point is clear sea, for solo offers. */
-  water(x: number, z: number, roomM: number): boolean;
+  water: (x: number, z: number, roomM: number) => boolean;
   /** The log carries the stories, so a missed change reads both again. False when that failed. */
   refetch(): Promise<boolean>;
   cargo(kg: number): void;
@@ -75,6 +81,16 @@ export function useStories(o: {
   let asking = false;
   let berthed: string | null = null;
   const clock = shallowRef<Situation>();
+  /** What a story has put on the water near her. */
+  const tale = computed<Tale | undefined>((held) => {
+    const at = clock.value;
+    return at && known.value && engine.value?.taleAt(held, known.value.state, at.now, at, o.water);
+  });
+  /** The scene to draw there: that story, or the end of the one just decided. */
+  const scene = computed<Tale | undefined>((last) => {
+    const at = clock.value;
+    return at && known.value && engine.value?.sceneAt(last, tale.value, known.value.state, at.now, at);
+  });
 
   const berth = () => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null);
   function situation(ship: Reading): Situation {
@@ -147,28 +163,65 @@ export function useStories(o: {
     heardAt = ship.utcMs;
     const at = situation(ship);
     clock.value = at;
-    if (!engine.value || !known.value || o.busy()) return;
+    if (!engine.value || !known.value) return;
+    if (o.busy()) return;
     if (o.online) ask(at, ship.range);
     else if (!o.docked.value || at.docked) draw(at);
   });
 
+  /** Somebody who waits for what was begun, against somebody new. */
+  const markOf = (id: string): QuestMark =>
+    known.value?.state.threads.some((t) => t.id === id || t.missed === id) ? 'return' : 'offer';
+  /** Everybody with a story on the quay where she lies, in the order `call` opens them. */
+  const givers = computed<readonly Giver[]>(() => {
+    const rules = engine.value;
+    const at = clock.value;
+    if (!rules || !at?.docked || !known.value || at.docked !== berth()) return [];
+    return rules.waiting(known.value.state, at).flatMap((id) => {
+      const tale = rules.encounterById.get(id);
+      return tale
+        ? [{ key: 'story:' + id, mark: markOf(id), who: tale.who, title: tale.title, from: 'story', id }]
+        : [];
+    });
+  });
+  /** Everybody who waits elsewhere, and what waits on the water near her. */
+  const pins = computed<readonly QuestPin[]>(() => {
+    const at = clock.value;
+    const rules = engine.value;
+    if (!at || !rules || !known.value) return [];
+    const kept = rules.promises(known.value.state, at.now, o.water);
+    const near = tale.value;
+    return near && !kept.some(({ key }) => key === near.id)
+      ? [...kept, { key: near.id, mark: near.mark, title: near.title, at: near.at }]
+      : kept;
+  });
   const call = computed<Call | null>(() => {
     const rules = engine.value;
     const at = clock.value;
     const ship = o.ship.value;
     if (!rules || !at || !ship || !known.value || at.docked !== berth()) return null;
     const { state } = known.value;
-    const near = state.open && Math.hypot(state.open.x - at.x, state.open.z - at.z);
+    // What lies on the water is opened from beside it. Until then the card leads there.
+    const seen = at.docked ? undefined : tale.value;
+    const near = seen ? Math.hypot(seen.at.x - at.x, seen.at.z - at.z) : Infinity;
     const waits = rules
       .waiting(state, at)
-      .filter((id) => id !== state.open?.id || at.docked || near! <= rules.storyRules.sea.hailM);
+      .filter((id) => at.docked || (id === seen?.id && near <= rules.storyRules.sea.hailM));
     // A name from another release, or from a damaged save, hides none of the others.
     const first = waits.map((id) => rules.encounterById.get(id)).find((known) => known);
-    if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who };
-    const { open: held } = state;
-    const mark = held?.at === 'sea' && !at.docked && at.now <= held.until && rules.encounterById.get(held.id);
-    if (held && mark && near! <= rules.storyRules.sea.lostM)
-      return { kind: 'sail', id: held.id, title: mark.title, line: '', at: { x: held.x, z: held.z }, rangeM: near! };
+    if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who, mark: markOf(first.id) };
+    const far = seen?.mark === 'return' && near > rules.storyRules.placeM;
+    const lead: Call | undefined = seen && {
+      kind: 'sail',
+      id: seen.id,
+      title: seen.title,
+      line: '',
+      at: rules.alongside(seen, at),
+      rangeM: near,
+      mark: seen.mark,
+      far,
+    };
+    if (lead && !far) return lead;
     const sight = o.docked.value && !at.docked ? null : rules.sightHere(state, at);
     if (sight) {
       const still = !!at.docked || ship.anchored || ship.speed <= rules.storyRules.findKn;
@@ -179,6 +232,7 @@ export function useStories(o: {
         line: still ? '' : 'Heave to for a proper look',
       };
     }
+    if (lead) return lead;
     const greeting = at.docked && rules.regard(state, at.docked);
     return greeting ? { kind: 'greeting', id: at.docked, title: '', line: greeting.words, tone: greeting.tone } : null;
   });
@@ -271,6 +325,10 @@ export function useStories(o: {
     worn: computed((): Dress => engine.value?.dressOf(known.value?.dress) ?? {}),
     now: () => clock.value?.now ?? Date.now(),
     call,
+    givers,
+    tale,
+    scene,
+    pins,
     choose,
     /** The choice that was sent here and has no answer yet: it can be asked for again. */
     unanswered,

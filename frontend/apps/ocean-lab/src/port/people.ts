@@ -8,7 +8,10 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { angleDelta, smooth, type Vec2 } from '@aos/contracts';
-import { merchants as islandMerchants, type StreetPlan } from './paths';
+import { giverDress } from './giverDress';
+import { noticeBoard } from './noticeBoard';
+import type { Meeting } from './meetings';
+import { berth, merchants as islandMerchants, type StreetPlan } from './paths';
 import { promenades } from './promenades';
 import { chin, figureRig, stride } from './figureRig';
 import { swatch } from './finish';
@@ -193,10 +196,38 @@ export async function createPeople(
       person.feet.position.y = 0.038;
     });
   }
+  // Only the people with business come and go during a visit. Their material and cloth belong to the town.
+  function waiting({ giver, at }: Meeting) {
+    const person = giver.from === 'work' && giver.id === 'board' ? undefined : resident(scene, wool, giverDress(giver));
+    const mesh = person?.mesh ?? noticeBoard(scene);
+    mesh.name = person ? 'Quay • ' + giver.id : mesh.name;
+    mesh.material = wool;
+    mesh.position.set(at.x, 0, at.z);
+    mesh.rotation.y = Math.atan2(berth.x - at.x, berth.z - at.z);
+    shadows.addShadowCaster(mesh, false);
+    const feet = contact.clone('Waiting • contact');
+    feet.position.set(at.x, 0.038, at.z);
+    const local = { mesh, feet };
+    residents.push(local);
+    const attend = person && attendant(person, at.x > 0 ? 0 : 1);
+    if (attend) crowd.push(attend);
+    posed = false;
+    return {
+      mesh,
+      dispose() {
+        if (attend) crowd.splice(crowd.indexOf(attend), 1);
+        residents.splice(residents.indexOf(local), 1);
+        shadows.removeShadowCaster(mesh, false);
+        feet.dispose();
+        mesh.dispose();
+        person?.rig.skeleton.dispose();
+      },
+    };
+  }
   let time = 0;
   let posed = false;
   const lastEye = new Vector3(Infinity, 0, 0);
-  return (position: Vec2, destination: Vec2 | undefined, dt: number, reducedMotion: boolean) => {
+  const update = (position: Vec2, destination: Vec2 | undefined, dt: number, reducedMotion: boolean) => {
     contact.position.set(position.x, 0.038, position.z);
     if (!reducedMotion || !posed) {
       if (utcNow) {
@@ -227,4 +258,5 @@ export async function createPeople(
     marker.setEnabled(!!destination);
     if (destination) marker.position.set(destination.x, 0.064, destination.z);
   };
+  return Object.assign(update, { waiting });
 }

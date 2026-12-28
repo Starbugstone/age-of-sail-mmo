@@ -48,6 +48,10 @@ for (const { name, use } of views)
       await open();
 
       await dockAt(page, 'Venice');
+      const signs = page.getByTestId('quay-giver');
+      const board = signs.filter({ hasText: 'Notice board' });
+      await expect(board).toHaveAttribute('data-figure', 'Quay • notice board', { timeout: 90_000 });
+      await expect(board.locator('.quest-mark')).toHaveText('!');
       await call.getByRole('button', { name: 'Read it' }).click();
       // The first board loads the list of sea routes.
       await expect(book.getByTestId('board').locator('> li')).toHaveCount(3, { timeout: 60_000 });
@@ -90,10 +94,11 @@ for (const { name, use } of views)
       await hand.getByRole('button', { name: 'Keep it' }).click();
       await page.keyboard.press('Escape');
       await expect(tracker).toContainText('Sealed letters for Marghera');
+      await expect(board).toHaveCount(0);
 
       // A reload on the way, on a line that loses the words: the tracker says at once where to go.
-      // The dev server serves them by name, a build inside the terms of a paper.
-      const words = /callings\/tales\.json|\/callingTerms-/;
+      // The dev server serves them by name, a build in the separate tales chunk.
+      const words = /callings\/tales\.json|\/tales-/;
       let lost = 0;
       await page.route(words, (route) => (lost++, route.abort()));
       await open();
@@ -128,8 +133,14 @@ for (const { name, use } of views)
       await atlas.getByRole('button', { name: 'Start solo here' }).click();
 
       await dockAt(page, 'Marghera');
-      await expect(moment).toContainText('Now choose how it ends', { timeout: 20_000 });
-      await call.getByRole('button', { name: 'Decide' }).click();
+      // It waits behind the slip for the town, and without a GPU the page stands still while the quay is drawn.
+      await expect(moment).toContainText('Now choose how it ends', { timeout: 60_000 });
+      const patron = signs.filter({ hasText: 'Vidal Montaner' });
+      await expect(patron).toHaveAttribute('data-figure', 'Quay • vidal', { timeout: 90_000 });
+      await expect(patron.locator('.quest-mark')).toHaveText('?');
+      await expect(patron).toHaveAccessibleName(/Waiting for you.*Vidal Montaner/);
+      await expect(call).toContainText('Vidal Montaner');
+      await patron.click({ timeout: 60_000 });
       const sealed = book.locator('article').first();
       await expect(sealed).toContainText('Right here in Marghera');
       await expect(sealed).toContainText('Vidal becomes a friend, and pays 10% more');
@@ -141,10 +152,16 @@ for (const { name, use } of views)
       const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
       expect(pay).toBeGreaterThan(0);
       const before = await silver(page);
-      await over.click();
+      await page.keyboard.press('Escape');
+      await expect(patron).toBeVisible();
+      await expect(call).toHaveAttribute('data-kind', 'over');
+      await page.keyboard.press('e');
       await expect.poll(() => silver(page)).toBeCloseTo(before + pay, 2);
-      await expect(over).toHaveCount(0);
+      await expect(patron).toHaveCount(0);
+      await expect(call).toHaveAttribute('data-kind', 'trait');
       await expect(moment).toContainText('+5 renown');
+      await call.getByRole('button', { name: 'Choose', exact: true }).click();
+      await expect(over).toHaveCount(0);
       await expect(book.locator('[data-calling="merchants"]')).toContainText('Courier');
 
       const trait = book.locator('[data-trait="good-master"]');

@@ -4,6 +4,7 @@ import type { Town } from '../chart';
 import { passNews } from '../captainLog/serverLog';
 import { nearestPort, ports } from '../geography';
 import { soloInventory, soloTradeKey } from '../markets';
+import { pointsOfInterest } from '../pointsOfInterest';
 import type { Reading } from '../sailing';
 import { memoryStore } from '../soloStore';
 import { dressCode, dressOf, ornaments } from './dress';
@@ -233,9 +234,29 @@ describe('useStories', () => {
     await at(reading(pos));
     await settle(book);
     await at(reading(pos, { utcMs: noon + 2000 }));
-    expect(book.call.value).toMatchObject({ kind: 'sail', rangeM: 900, at: { x: open.x, z: open.z } });
-    await at(reading({ x: pos.x, z: pos.z + 600 }, { utcMs: noon + 4000 }));
+    expect(book.call.value).toMatchObject({ kind: 'sail', rangeM: 900, at: { x: open.x, z: open.z - 95 } });
+    expect(book.tale.value).toMatchObject({ id: open.id, at: { x: open.x, z: open.z } });
+    await at(reading({ x: pos.x, z: pos.z + 750 }, { utcMs: noon + 4000 }));
     expect(book.call.value).toMatchObject({ kind: 'meet', id: 'drifting-boat' });
+    expect(book.scene.value).toMatchObject({ id: open.id });
+    // In the same moment, not with the next look at the ship: the sign must not ask again what was answered.
+    await book.choose('drifting-boat', 'signal');
+    expect(book.tale.value).toBeUndefined();
+    expect(book.pins.value.map((p) => p.key)).not.toContain('drifting-boat');
+    expect(book.scene.value).toMatchObject({ id: open.id, choice: 'signal' });
+  });
+
+  it('leads to a promise far off only when nothing nearer wants the captain', async () => {
+    const planier = pointsOfInterest.find((p) => p.id === 'planier')!;
+    const thread = { id: 'lamps-vigil', port: null, place: 'planier', from: 0, until: null, missed: null };
+    const book = mount(false, saved({ threads: [thread], seaAt: noon + 1e9 }));
+    const off = (m: number) => ({ x: planier.approach.x, z: planier.approach.z + m });
+    await at(reading(off(6000)));
+    await settle(book);
+    await at(reading(off(6000), { utcMs: noon + 2000 }));
+    expect(book.call.value).toMatchObject({ kind: 'sail', id: 'lamps-vigil', far: true });
+    await at(reading(off(1500), { utcMs: noon + 4000 }));
+    expect(book.call.value).toMatchObject({ id: 'lamps-vigil', far: false });
   });
 
   it('keeps one fate through a reload', async () => {

@@ -13,7 +13,11 @@ export const boardingStation = (size: Size) => -size.lengthM * 0.09;
 const ladderZ = (size: Size) => -size.lengthM * 0.08;
 const ladderX = (size: Size) => size.beamM / 2 + 0.31;
 const scaleY = (size: Size) => Math.max(0.6, size.lengthM / 30);
-const railHeight = (size: Size, z: number) => (3.18 + 1.96 * ((-2 * z) / size.lengthM) ** 1.4) * scaleY(size);
+/** The sheer of `rushRails.ts`: it rises aft and, less, towards the bow. */
+const railHeight = (size: Size, z: number) => {
+  const s = (2 * z) / size.lengthM;
+  return (3.18 + 1.96 * Math.max(0, -s) ** 1.4 + 0.89 * Math.max(0, s) ** 2) * scaleY(size);
+};
 const top = (size: Size) => railHeight(size, ladderZ(size)) + 0.08;
 const sole = 0.14;
 
@@ -51,12 +55,16 @@ function makeLadder(size: Size, paint: StandardMaterial) {
   return b.mesh('boarding ladder', paint);
 }
 
+/** Where the soles of a painted figure stand on the crowned deck. */
+export function deckHeight(size: Size, x: number, z: number) {
+  const crown = 0.12 * (1 - (x / (0.479 * size.beamM)) ** 2);
+  return railHeight(size, z) + (crown - 0.47) * scaleY(size) - sole;
+}
 // Same crowned deck surface and final pose on the last step, at handoff and after a reload.
 function deckPosition(size: Size, side: number, i: number, out: Vector3) {
   const z = boardingStation(size) + stations[i]!.z;
   const x = size.beamM / 2 - (i === 2 ? 1.1 : 0.88);
-  const crown = 0.12 * (1 - (x / (0.479 * size.beamM)) ** 2);
-  return out.set(side * x, railHeight(size, z) + (crown - 0.47) * scaleY(size) - sole, z);
+  return out.set(side * x, deckHeight(size, x, z), z);
 }
 const turns = [0.47, -0.54, 0.08];
 const facing = (side: number, i: number) => -side * (Math.PI / 2 + turns[i]!);

@@ -4,7 +4,8 @@ import { Plane } from '@babylonjs/core/Maths/math.plane';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { angleDelta, clamp, smooth, type Vec2 } from '@aos/contracts';
-import { berth, type Stop } from './paths';
+import type { Destination } from './meetings';
+import { berth } from './paths';
 
 const walkFov = 0.9;
 const lowestArm = -0.07;
@@ -84,7 +85,7 @@ export class PortCamera {
     this.zoom = clamp(this.zoom + delta, 2.4, 8);
   }
 
-  trackingHeading(p: Vec2, heading: number, stop?: Stop) {
+  trackingHeading(p: Vec2, heading: number, stop?: Destination) {
     if (!stop || stop.id === 'board' || stop.id === 'chapel') return heading;
     const distance = Math.hypot(stop.x - p.x, stop.z - p.z);
     if (distance >= 6) return heading;
@@ -93,7 +94,7 @@ export class PortCamera {
     // turning in towards the attendant when a narrow or close view would crop them.
     const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
     const halfWidth = this.zoom * Math.tan(walkFov / 2) * aspect;
-    const side = clamp(1.3 - halfWidth, -0.35, 0.56);
+    const side = stop.id === 'meeting' ? 0 : clamp(1.3 - halfWidth, -0.35, 0.56);
     const turn = clamp(angleDelta(heading, side), -1.3, 1.3);
     const t = Math.min(1, (6 - distance) / 4);
     const target = heading + turn * t * t * (3 - 2 * t);

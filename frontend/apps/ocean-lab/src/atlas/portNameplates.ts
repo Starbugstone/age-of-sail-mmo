@@ -6,13 +6,15 @@ import type { Vec2 } from '@aos/contracts';
 import { rangeOpacity } from '../multiplayer/nameplates';
 import { distance, ports } from './geography';
 import { pointOfInterestLabels, pointsOfInterest } from './pointsOfInterest';
+import { questSign, questWord, type QuestMark } from './quest/questMark';
+import './quest/questMark.css';
 import { landmarks } from './town';
 import './portNameplates.css';
 
 // Stay inside the waterfront's 2,300 m draw distance, including the 80 m between coast updates.
 export const PORT_NAMES = { fadeStartM: 1500, fadeEndM: 2200, maxLabels: 4, marginPx: 6 };
 const HUD_MARKS =
-  '.mp-captain-label:not([hidden]), .mp-badge, .world-waypoint:not([hidden]), .sailing .plaque, .sailing .conditions, .sailing .menu-button, .sailing .quick-action, .guest-strip';
+  '.sea-mark:not([hidden]), .mp-captain-label:not([hidden]), .mp-badge, .world-waypoint:not([hidden]), .sailing .plaque, .sailing .conditions, .sailing .menu-button, .sailing .quick-action, .guest-strip';
 
 type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 type Size = Pick<DOMRect, 'width' | 'height'>;
@@ -29,6 +31,9 @@ type Mark = {
   size: Size;
   what?: HTMLElement;
   text?: string;
+  /** The sign of somebody who waits in this town. */
+  sign?: HTMLElement;
+  wanted?: QuestMark;
   screen: Vector3;
   landmark?: AbstractMesh | null;
 };
@@ -46,6 +51,15 @@ const places: Port[] = [
       topM: p.kind === 'lighthouse' || p.kind === 'watchtower' ? p.size + 8 : 30,
     })),
 ];
+
+function signFor(mark: QuestMark) {
+  const sign = document.createElement('span');
+  sign.className = 'quest-mark';
+  sign.setAttribute('role', 'img');
+  sign.setAttribute('aria-label', questWord[mark]);
+  sign.textContent = questSign[mark];
+  return sign;
+}
 
 /** Look 35 m inland from the rendered quay. A gazetteer centre can be kilometres from the waterfront. */
 export function projectPort(port: Port, origin: Vec2, transform: Matrix, viewport: Viewport, screen: Vector3) {
@@ -129,6 +143,8 @@ export class PortNameplates {
     private readonly canvas: HTMLCanvasElement,
     /** What the captain knows of a named place that is no port: it follows its kind. */
     private readonly note?: (id: string) => string,
+    /** The towns where somebody waits for the captain. */
+    private readonly quests?: () => ReadonlyMap<string, QuestMark>,
   ) {
     this.layer.className = 'port-names';
     this.layer.setAttribute('role', 'list');
@@ -189,6 +205,7 @@ export class PortNameplates {
     if (!this.labels.size) return this.hide();
     if (this.viewport.width < 2 || this.viewport.height < 2) this.resize();
     const transform = this.scene.getTransformMatrix();
+    const quests = this.quests?.();
     const candidates = Array.from(this.labels, ([port, mark]) => {
       const { label, what, screen } = mark;
       if (what) {
@@ -198,6 +215,14 @@ export class PortNameplates {
           mark.text = what.textContent = text;
           this.lookedAt = -Infinity;
         }
+      }
+      const wanted = quests?.get(port.town.id);
+      if (wanted !== mark.wanted) {
+        mark.wanted = wanted;
+        mark.sign?.remove();
+        mark.sign = wanted && signFor(wanted);
+        if (mark.sign) label.prepend(mark.sign);
+        this.lookedAt = -Infinity;
       }
       const range = distance(port, pos);
       const opacity = rangeOpacity(range, PORT_NAMES, reducedMotion);

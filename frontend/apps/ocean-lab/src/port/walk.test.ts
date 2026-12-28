@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { berth, stops, validPortPosition, type Stop } from './paths';
+import { berth, stops, validPortPosition } from './paths';
+import type { Destination } from './meetings';
 import { Walk } from './walk';
 
 describe('quayside controls', () => {
@@ -69,7 +70,7 @@ describe('quayside controls', () => {
     const market = stops.find((stop) => stop.id === 'market')!;
     const walk = new Walk(null);
     walk.walkTo(market, market);
-    let arrived: Stop | undefined;
+    let arrived: Destination | undefined;
     for (let frame = 0; frame < fps * 12 && !arrived; frame++) {
       const before = walk.heading;
       arrived = walk.step(1 / fps, 0);
@@ -94,7 +95,7 @@ describe('quayside controls', () => {
     const walk = new Walk(null);
     for (const stop of stops) {
       walk.walkTo(stop, stop);
-      let arrival: Stop | undefined;
+      let arrival: Destination | undefined;
       for (let frame = 0; frame < 450 && !arrival; frame++) {
         const p = walk.p;
         arrival = walk.step(0.05, 0);
