@@ -21,8 +21,14 @@
   text-align: left;
   pointer-events: auto;
 }
+.call :deep(.quest-mark) {
+  animation: none;
+}
+.call :deep(.quest-mark),
 .mark {
   flex: none;
+}
+.mark {
   display: grid;
   place-items: center;
   width: 30px;

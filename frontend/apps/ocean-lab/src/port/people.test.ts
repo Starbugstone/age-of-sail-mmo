@@ -6,6 +6,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chin, figureRig } from './figureRig';
+import { districtFor } from './district';
+import { placeMeetings } from './meetings';
 import { merchants, stops, validPortPosition } from './paths';
 import { createPeople } from './people';
 import { PortCamera } from './portCamera';
@@ -153,10 +155,38 @@ describe('quayside figures', () => {
 
   async function street(clock?: () => number) {
     const cast: Mesh[] = [];
-    const shadows = { addShadowCaster: (mesh: Mesh) => cast.push(mesh) } as unknown as ShadowGenerator;
+    const shadows = {
+      addShadowCaster: (mesh: Mesh) => cast.push(mesh),
+      removeShadowCaster: (mesh: Mesh) => cast.splice(cast.indexOf(mesh), 1),
+    } as unknown as ShadowGenerator;
     const update = await createPeople(scene, shadows, 4, clock, 'gn-3164603');
     return { cast, update, origin: { x: 0, z: 0 } };
   }
+
+  it('adds and releases a patron and a notice board without taking the town’s material with them', async () => {
+    const { cast, update, origin } = await street();
+    const counts = () => [scene.meshes.length, scene.skeletons.length, scene.materials.length, cast.length];
+    const before = counts();
+    const [person, board] = placeMeetings(
+      districtFor('gn-3164603'),
+      [
+        { from: 'work', key: 'work:one', mark: 'return', who: 'Vidal', id: 'vidal', title: 'Letters' },
+        { from: 'work', key: 'work:board', mark: 'offer', who: 'Notice board', id: 'board', title: 'Work' },
+      ],
+      [],
+    );
+    const patron = update.waiting(person!);
+    const notice = update.waiting(board!);
+    update(origin, undefined, 0.1, false);
+    expect(patron.mesh.material).toBe(cast[0]!.material);
+    expect(patron.mesh.skeleton).toBeTruthy();
+    expect(notice.mesh.skeleton).toBeFalsy();
+    expect(notice.mesh.getTotalVertices()).toBeGreaterThan(100);
+    patron.dispose();
+    notice.dispose();
+    update(origin, undefined, 0.1, false);
+    expect(counts()).toEqual(before);
+  });
 
   function visitor(mesh: Mesh, angle: number, distance = 1.5) {
     return {
