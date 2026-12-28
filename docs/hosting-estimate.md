@@ -1,6 +1,45 @@
 # What a call costs, and an estimate for the host
 
-**This is a local simulation of 23 December 2026, not a measurement of the host.** Nobody has load-tested the real account, and [that needs the maintainer's approval](architecture.md#capacity-and-monitoring). Use the before and after columns as a comparison. Treat the captain counts as a guess to plan by.
+**All measurements here are local.** A load test on the real account [needs the maintainer's approval](architecture.md#capacity-and-monitoring).
+
+## Server savings measured on 28 December 2026
+
+These local runs compare `1d9148b4` with the changes to polling, away ships, weather, cargo and cron. They do not update the 23 December hosting estimates. One signed-in captain used the same Venice berth, account book and database on both versions. Local Apache containers ran PHP 8.3.38 with warm OPcache, production Symfony settings and optimised class maps. MariaDB 10.6 held one fleet publication and 336 half-hourly copies of a fixture at 743 weather stations. No request went to a weather provider or the host.
+
+| Call | Samples per version | Statements before → after | Rows read before → after | Median PHP CPU ms before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Still ashore, per sync | 24 / 12 | 16.3 → 16.7 | 68.2 → 70.4 | 22.0 → 29.5 |
+| Local board | 6 | 18 → 14 | 356 → 20 | 14.4 → 12.0 |
+| Leads | 6 | 17 → 13 | 355 → 19 | 15.7 → 14.4 |
+| Grain trade with board | 12 | 54 → 48 | 722 → 49 | 26.3 → 20.9 |
+| Wine trade with board | 12 | 48 → 42 | 718 → 45 | 25.4 → 22.9 |
+| Replayed trade with board | 2 | 24 → 20 | 361.5 → 25 | 17.6 → 13.3 |
+
+The table shows mean statement counts including sessions and transaction control, and mean changes in MariaDB’s `Rows_read` around isolated calls. PHP CPU is user plus system time from the prepend script to shutdown. The machine was shared. Timings varied, for example 21.9 to 40.5 ms before and 18.3 to 30.2 ms after for grain. Each market block bought and sold one unit of each good, with a board and leads read after selling the grain. Three groups of four blocks ran in old, new, new, old order after warm-up. All food balances were present in the current tick. The board and leads skipped one week of weather and reused the captain transaction. Trades skipped two weather queries and read quantities and costs together under the same locks. All 56 fills including warm-up produced 56 receipts and 112 market ledger lines. Four replays returned the original receipts with no affected rows.
+
+The captain stayed ashore alone with merchants nearby. Eight 18-second blocks ran in old, new, new, old order and then the reverse. All 36 calls returned the expected interval. The old server requested 20 polls per minute and the new one requested 10. Normalising each 72-second sample to a minute gives 327 → 167 statements, 1,363 → 704 rows and 469 → 300 ms of total PHP CPU. The saving comes from fewer polls. Per-call CPU rose in this run and the short blocks included uneven numbers of renewals. A visitor can take up to three seconds longer to appear. Input interrupts a quiet visit.
+
+### Away ships
+
+A separate test used 10,000 synthetic accounts and voyages in one scene, expired leases and a limit of 160. Each row below compares the original query and the covering index pass with full row lookups. Four runs per version alternated in pairs using `ANALYZE FORMAT=JSON`. The first count measures entries visited on the first table. The second includes the later joins and comes from the median change in `Rows_read`. Time is median database elapsed time including scheduling.
+
+| Visible | Nearby including self | First table entries before → after | Total rows read before → after | Database ms before → after |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 10 | 10,000 → 100 | 10,027 → 137 | 24.31 → 0.91 |
+| 1,000 | 10 | 10,000 → 1,000 | 10,027 → 1,037 | 30.80 → 1.23 |
+| 10,000 | 10 | 10,000 → 10,000 | 10,027 → 10,036 | 29.11 → 7.29 |
+| 10,000 | 10,000 | 160 → 160 | 640 → 800 | 1.89 → 1.89 |
+| 10,000, tied deadlines | 200 | 161 → 161 | 641 → 801 | 6.01 → 2.98 |
+
+The rows and their order matched the original in all five cases, including ties at the limit. The limit still applies after all filters. A dense berth can cost more because each match needs an extra primary key lookup. The server uses the existing index without a schema change. It names that index explicitly because MariaDB sometimes started from actor leases on a separate 3,000-ship fixture.
+
+### Cron
+
+With weather already published and the current history sample already recorded, five runs per version alternated with the old index cache cold. Median PHP CLI CPU fell from 1,281 to 407 ms. Each run went from 26 to 22 statements and 23,593 to 1 row examined in the statement history. This isolates work formerly done on a cache miss, normally once per half hour across the whole environment. The five-minute job still holds its lock, publishes weather when due, records market events and history, and cleans up old rows.
+
+## Hosting simulation of 23 December 2026
+
+The estimates and comparisons below predate the server savings above. Treat the captain counts as a guess to plan by.
 
 "Before" is `develop` at `6aa9f6f0`. "After" is the [small answers change](decisions.md). The cause of each saving is in [movement sync](movement-sync.md#small-answers), [unchanged answers](api.md#unchanged-answers) and [what the server keeps ready](deployment.md#what-the-server-keeps-ready).
 
@@ -87,9 +126,9 @@ The order and trade rows were timed on a busier machine than most of the others.
 | --- | --- |
 | `movement/join`, `leave` | Taking and leaving the helm, and joining again after a lost lease |
 | `movement/intent` | A change of helm, sails or oars. Only the latest order waits while one is on its way |
-| `movement/sync` | Every 3 s, 6 s in [quiet water](movement-sync.md#quiet-water), 1 s in a fight, 10 s in a hidden tab |
+| `movement/sync` | Every 3 s, 6 s in [quiet water or on a quiet visit](movement-sync.md#quiet-water), 1 s in a fight, 10 s in a hidden tab |
 | `auth/session` | At start, then every 5 minutes, and on return to the tab at most once a minute |
-| `markets/{port}` | On opening the market, after a trade, then every minute while it is open and visible |
+| `markets/{port}` | On opening the market, then every minute while it is open and visible. A trade returns the updated board |
 | `markets/{port}/leads` | With the market, when purse, hold, stock or refits changed |
 | `markets/moves` | On opening the game and the moves dialog. Not polled |
 | Notes, pins, arrivals, captains, factions, outposts, weather | On opening the screen that shows them, or after an edit. An open outpost refreshes every minute |
