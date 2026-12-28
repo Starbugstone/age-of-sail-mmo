@@ -28,7 +28,7 @@
   display: grid;
   grid-template: 'pic head' auto 'pic leaf' auto 'side leaf' 1fr / minmax(0, 17rem) minmax(0, 1fr);
   gap: 0 1.6rem;
-  animation: open 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  animation: open 0.3s ease-out backwards;
 }
 .scene.sighted {
   width: min(44rem, var(--safe-width, 100dvw) - 1rem);
@@ -311,10 +311,10 @@ summary {
   margin-top: 0.9em;
   font-weight: 700;
 }
+/* It fades in where it stands: a window that moves takes the standing plate with it, onto its own title. */
 @keyframes open {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
   }
 }
 @media (prefers-reduced-motion: reduce) {
