@@ -16,7 +16,8 @@ import {
   type WorldSystem,
 } from '@aos/contracts';
 import { courseChevrons, type LabOcean } from '@aos/ocean';
-import { createCourseBuoy } from './courseBuoy';
+import { onDemand } from './atlas/later';
+import type { createCourseBuoy } from './courseBuoy';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
 import './worldWaypoint.css';
 
@@ -88,7 +89,15 @@ export interface WorldWaypointInfo {
 
 /** The course on the water (drawn by the sea itself), a buoy at the mark and a plate with its name. */
 export class WorldWaypoint {
-  private readonly buoy: ReturnType<typeof createCourseBuoy>;
+  /** It loads with the first course, or in a quiet moment before that. */
+  private buoy: ReturnType<typeof createCourseBuoy> | undefined;
+  private readonly loadBuoy = onDemand(async () => {
+    const { createCourseBuoy } = await import('./courseBuoy');
+    if (!this.disposed) this.buoy = createCourseBuoy(this.scene, this.ocean.sampler);
+  });
+  /** 0–1, so that a buoy which loaded late still comes up slowly. */
+  private afloat = 0;
+  private disposed = false;
   private readonly label = document.createElement('div');
   private readonly title = document.createElement('strong');
   private readonly distance = document.createElement('span');
@@ -112,7 +121,6 @@ export class WorldWaypoint {
     reachM = 6000,
   ) {
     this.course.reachM = reachM;
-    this.buoy = createCourseBuoy(scene, ocean.sampler);
     this.label.className = 'world-waypoint';
     this.label.dataset.testid = 'world-waypoint';
     this.label.setAttribute('aria-hidden', 'true');
@@ -164,18 +172,20 @@ export class WorldWaypoint {
     course.strength = clamp(course.strength + (this.set ? step : -step), 0, 1);
     if (course.strength <= 0) {
       ocean.setCourse(null);
-      this.buoy.hide();
+      this.buoy?.hide();
       return;
     }
     ocean.setCourse(course);
+    if (this.loadBuoy()) this.afloat = Math.min(1, this.afloat + step);
     const distance = Math.hypot(mark.x - pos.x, mark.z - pos.z);
     if (distance <= course.reachM) {
       // It grows out of the haze, and the plate comes down to it.
       const near = smooth((course.reachM - distance) / (0.12 * course.reachM));
-      this.buoy.update(ctx, mark, distance, course.strength * near);
-      this.labelPosition.set(mark.x, FAR_PLATE_M + (this.buoy.top - FAR_PLATE_M) * near, mark.z);
+      const shown = near * this.afloat;
+      this.buoy?.update(ctx, mark, distance, course.strength * shown);
+      this.labelPosition.set(mark.x, FAR_PLATE_M + ((this.buoy?.top ?? 0) - FAR_PLATE_M) * shown, mark.z);
     } else {
-      this.buoy.hide();
+      this.buoy?.hide();
       const x = pos.x + ((mark.x - pos.x) / distance) * course.reachM,
         z = pos.z + ((mark.z - pos.z) / distance) * course.reachM;
       this.labelPosition.set(x, FAR_PLATE_M, z);
@@ -183,6 +193,11 @@ export class WorldWaypoint {
     if (!waypoint) return;
     const range = nauticalDistance(distance);
     if (this.distance.textContent !== range) this.distance.textContent = range;
+  }
+
+  /** Whether the buoy is there and fully up, for a still picture. */
+  get complete(): boolean {
+    return this.afloat === 1;
   }
 
   inspect(): WorldWaypointInfo {
@@ -228,8 +243,9 @@ export class WorldWaypoint {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.ocean.setCourse(null);
-    this.buoy.dispose();
+    this.buoy?.dispose();
     this.label.remove();
   }
 }

@@ -2032,6 +2032,8 @@ export async function sail(
           loaded: () =>
             ready &&
             marked &&
+            (!shot.mark || waypoint.complete) &&
+            finds.complete() &&
             terrainBuilt &&
             coast.settled() &&
             (!!environment.optics.celestialError ||

@@ -22,15 +22,16 @@ const VENICE = { name: 'Venice', pos: { x: 401_000, z: -89_500 } };
 const SHIP = { x: 400_200, z: -90_100 };
 
 describe('the course to a mark', () => {
-  let engine: NullEngine, waypoint: WorldWaypoint, shown: CourseLight | null, timeSec: number;
+  let engine: NullEngine, scene: Scene, waypoint: WorldWaypoint, shown: CourseLight | null, timeSec: number;
 
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: element });
     engine = new NullEngine();
     shown = null;
     timeSec = 100;
+    scene = new Scene(engine);
     waypoint = new WorldWaypoint(
-      new Scene(engine),
+      scene,
       { clientWidth: 800, clientHeight: 600, after() {} } as unknown as HTMLCanvasElement,
       { elevationAt: () => -40 } as unknown as WorldQuery,
       {
@@ -41,6 +42,7 @@ describe('the course to a mark', () => {
     );
   });
   afterEach(() => {
+    waypoint.dispose();
     vi.unstubAllGlobals();
     engine.dispose();
   });
@@ -96,6 +98,19 @@ describe('the course to a mark', () => {
     sail(null, 1);
     sail({ x: 400_740, z: -90_100 }, 0.05);
     expect(shown!.mark.x).toBeCloseTo(740, 6);
+  });
+
+  it('raises the buoy slowly when it loads after the course is up', async () => {
+    const buoy = () => scene.getTransformNodeByName('waypoint buoy');
+    sail(VENICE.pos, 1);
+    expect(buoy()).toBeNull();
+    await vi.waitFor(() => expect(buoy()).not.toBeNull());
+    sail(VENICE.pos, 0.1);
+    expect(waypoint.complete).toBe(false);
+    const first = buoy()!.scaling.y;
+    sail(VENICE.pos, 1);
+    expect(waypoint.complete).toBe(true);
+    expect(buoy()!.scaling.y).toBeGreaterThan(2 * first);
   });
 
   it('is there at once with reduced motion', () => {
