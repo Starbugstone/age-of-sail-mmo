@@ -219,9 +219,11 @@ test.describe('a phone held sideways', () => {
         }
         hail.remove();
 
-        // The game takes the goal away while a pirate waits for an answer.
+        // The game takes the goal and the log's news away while a pirate waits for an answer.
         const kept = [...slot.childNodes];
         slot.replaceChildren();
+        const news = document.querySelector<HTMLElement>('[data-testid=log-moment]:popover-open');
+        news?.hidePopover();
         const toll = put('section', '');
         toll.className = 'plaque hail toll';
         toll.ariaLabel = 'Pirate toll';
@@ -246,6 +248,7 @@ test.describe('a phone held sideways', () => {
         for (const order of seen('.quick-action')) check(order, signals, 'toll beside two');
         group?.replaceChildren(...all);
         toll.remove();
+        news?.showPopover();
         slot.replaceChildren(...kept);
         return found;
       });

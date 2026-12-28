@@ -157,7 +157,8 @@ onBeforeUnmount(() => {
     <Teleport :to="host" :disabled="!host || host === home">
       <div ref="slip" popover="manual" class="slip" :class="[moment.kind, { still: !fresh }]" data-testid="log-moment">
         <LogInk />
-        <p class="spoken" role="status">{{ spoken }}</p>
+        <!-- Read out like a status. It has no role: the window it lies in has a status line of its own. -->
+        <p class="spoken" aria-live="polite" aria-atomic="true">{{ spoken }}</p>
         <section
           v-if="stay()"
           :key="moment.reward?.key"
