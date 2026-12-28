@@ -47,7 +47,7 @@ final class InventoryTest extends WebCase
         $this->client->request('GET', self::PATH);
         self::assertResponseIsSuccessful();
         self::assertSame([], $this->json()['hold']);
-        self::assertSame(0, $this->json()['purse']);
+        self::assertSame($grant, $this->json()['purse']);
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT revision FROM captain WHERE id = ?', [$second]));
 
         $this->client->request('GET', self::PATH, server: $pin);

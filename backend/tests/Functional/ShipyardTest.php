@@ -234,7 +234,7 @@ final class ShipyardTest extends WebCase
         self::assertResponseIsSuccessful();
         self::assertSame(24500, $this->json()['board']['purse']);
         $this->client->request('GET', self::VENICE);
-        self::assertSame(0, $this->json()['board']['purse']);
+        self::assertSame(30000, $this->json()['board']['purse']);
         self::assertSame([], $this->json()['board']['refits']);
         $this->dock($otherPin);
         $this->postJson('/api/v1/bank/withdraw', ['commandId' => 'withdraw-for-canvas', 'epoch' => 1, 'amountMinor' => 30000], $otherPin);
@@ -242,7 +242,7 @@ final class ShipyardTest extends WebCase
         // Even the command id belongs to the captain, so a sibling can use it for another item.
         $this->postJson(self::VENICE, [...self::CANVAS, 'commandId' => self::SWEEPS['commandId']], $otherPin);
         self::assertResponseIsSuccessful();
-        self::assertSame(21500, $this->json()['board']['purse']);
+        self::assertSame(51500, $this->json()['board']['purse']);
         self::assertSame(['canvas'], $this->json()['board']['refits']);
         $this->client->request('GET', self::VENICE, [], [], $pin);
         self::assertSame(24500, $this->json()['board']['purse']);

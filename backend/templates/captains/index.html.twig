@@ -7,7 +7,7 @@
 <h1>Your captains</h1>
 <p>Fleet standing · {{ standing.label }} · Reputation {{ standing.reputation > 0 ? '+' : '' }}{{ standing.reputation }}</p>
 <p>Fleet bank <strong>{{ (balance / 100)|number_format(2) }} silver</strong>{% if overview.canCommission %} · Next captain <strong>{% if commissionCost > 0 %}{{ (commissionCost / 100)|number_format(2) }} silver{% else %}free{% endif %}</strong>{% endif %}</p>
-<p>The admiral receives the starting purse. Other captains start with an empty purse.{% if overview.canCommission and commissionCost > 0 %} Deposit at a major port to pay for a commission.{% endif %}</p>
+<p>Every new captain starts with {{ startingPurse }}.{% if overview.canCommission and commissionCost > 0 %} Deposit at a major port to pay for a commission.{% endif %}</p>
 <p class="links">
     <a class="button" href="/">Play</a>
     <a href="{{ path('app_account') }}">Back to your account</a>
@@ -43,7 +43,7 @@
             <dl class="facts">
                 <dt>Where</dt><dd>{{ captain.where }}</dd>
                 <dt>Ship</dt><dd>{{ captain.hull }}</dd>
-                <dt>Purse</dt><dd class="num">{{ captain.purse }}{% if captain.admiral and not captain.commissioned %} <span class="muted">(paid at the first trade)</span>{% endif %}</dd>
+                <dt>Purse</dt><dd class="num">{{ captain.purse }}{% if not captain.commissioned %} <span class="muted">(paid at the first trade)</span>{% endif %}</dd>
                 {% if captain.homePort %}<dt>Home port</dt><dd>{{ captain.homePort }}</dd>{% endif %}
                 <dt>Commissioned</dt><dd><time datetime="{{ captain.createdAt|date('c', 'UTC') }}">{{ captain.createdAt|date('j F Y', 'UTC') }}</time></dd>
             </dl>

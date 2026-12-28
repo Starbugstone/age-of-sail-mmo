@@ -225,6 +225,7 @@ label.choice { display: flex; gap: 0.5rem; align-items: center; font-weight: 400
 .merchant-form { max-width: 34rem; margin: 1rem 0; }
 .market-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 22rem),1fr)); gap: 1rem; }
 .market-policy { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-items: start; }
+.market-policy.stores { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); margin-top: 1rem; }
 .market-policy h3, .market-policy > p { grid-column: 1/-1; margin: 0; }
 .market-policy label { align-self: end; min-width: 0; font-size: .9rem; }
 .market-policy summary, .merchant-form summary { cursor: pointer; color: var(--accent); padding: .5rem; }

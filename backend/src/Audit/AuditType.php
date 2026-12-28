@@ -43,6 +43,8 @@ final class AuditType
     public const ADMIN_MARKET = 'admin.market';
     /** An administrator changed one account's captain limit. Context: old and new value ("default" for the global one). */
     public const ADMIN_CAPTAIN_LIMIT = 'admin.captain_limit';
+    /** An administrator set a captain's silver or cargo. Context: captain, silver before and after, and each good changed. */
+    public const ADMIN_CAPTAIN_STORES = 'admin.captain_stores';
     public const CLI_CREATE_USER = 'cli.create_user';
     public const CLI_SET_ADMIN = 'cli.set_admin';
     public const PRESENCE_REJECTED = 'presence.rejected_jump';

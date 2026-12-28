@@ -1,6 +1,6 @@
 {# Receives `captain` (CaptainQuery::forUser) from account/account.html.twig; null without a captain. #}
 {% if captain is null %}
-<p>No trades yet. Only the admiral receives the starting purse.</p>
+<p>No trades yet. The starting purse is paid at the first trade.</p>
 {% else %}
 <dl class="facts">
     <dt>Purse</dt><dd>{{ captain.purse }}</dd>

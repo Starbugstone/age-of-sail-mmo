@@ -20,10 +20,6 @@ final class CreateCaptain implements Command
     public const KEY = 'server:create';
     public const COUNTERPARTY = 'grant:start';
 
-    public function __construct(private readonly bool $admiral = true)
-    {
-    }
-
     public function name(): string
     {
         return 'create';
@@ -31,7 +27,7 @@ final class CreateCaptain implements Command
 
     public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
     {
-        $grant = $this->admiral ? $catalog->startingPurseMinor() : 0;
+        $grant = $catalog->startingPurseMinor();
         $hull = $catalog->starterHull();
 
         return new Effects(
@@ -39,7 +35,7 @@ final class CreateCaptain implements Command
             itemsAdded: $state->owns($hull) ? [] : [new ItemGrant($hull, 0)],
             activeHull: $hull,
             receipt: ['startingPurseMinor' => $grant, 'activeHull' => $hull],
-            ledger: $grant > 0 ? [LedgerLine::silver($grant, self::COUNTERPARTY)] : [],
+            ledger: [LedgerLine::silver($grant, self::COUNTERPARTY)],
         );
     }
 }

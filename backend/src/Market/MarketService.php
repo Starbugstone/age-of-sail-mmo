@@ -184,7 +184,7 @@ final class MarketService
                 'refits' => Refits::names(Refits::of($captain)),
                 ...(null === $captain ? [] : array_filter(['berthKg' => $this->officers->spaceKg($captain->company), 'haggle' => $this->officers->haggleAt($captain->company, Refits::gunPairs(Refits::of($captain)), $port['rank'])])),
                 'condition' => $this->repairs->condition($captainId, $captain->activeHull ?? self::HULL),
-                'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()), 'stock' => (object) $stock,
+                'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => (object) $stock,
                 ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
                 'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
             ];
@@ -226,7 +226,7 @@ final class MarketService
             return [$listings, $captain, null === $captain ? ['hold' => []] : $this->captains->costs($captain->id)];
         });
         $hold = $captain->hold ?? [];
-        $purse = $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant());
+        $purse = $captain->purseMinor ?? $this->rules->grant();
         // The hold check of an order (execute()): the active hull's capacity, before the first order the starter hull's.
         $hull = $this->data->hull($captain->activeHull ?? self::HULL) ?? throw new \LogicException('Unknown hull.');
         $freeKg = $hull->cargoCapacityKg - $this->rules->mass($hold) - $this->refits->mass($captain);
@@ -681,8 +681,8 @@ final class MarketService
         if (0 !== $state->revision) {
             return $state;
         }
-        $grant = $this->captains->startingGrant($state->userId, $state->id, $this->rules->grant());
-        $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: $grant > 0 ? [LedgerLine::silver($grant, 'grant:start')] : []);
+        $grant = $this->rules->grant();
+        $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
 
         return $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
     }
@@ -739,6 +739,12 @@ final class MarketService
     public function settleDuelAmmunition(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
     {
         $this->spendAtSea($state, $effects, $key, 'duel_ammo', $now);
+    }
+
+    /** An administrator's correction (App\Admin\CaptainStores). The caller holds the captain, ship and inventory locks. */
+    public function settleStores(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
+    {
+        $this->spendAtSea($state, $effects, $key, 'admin_stores', $now);
     }
 
     public function settlePrize(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
