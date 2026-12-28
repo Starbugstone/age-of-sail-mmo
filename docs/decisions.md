@@ -950,3 +950,9 @@ A captain sent to a wreck found a label over empty water, and it went out as the
 The scenes are client-side scenery built from ships and painters that the game already had, so they add no download of art and nothing for the server to keep. The cost is that a scene belongs to one captain. Two ships side by side do not see each other's wreck, and nobody can run into one. Making it solid would mean the server placing it for everyone, which is a different feature.
 
 The page used to open from 450 m, where a small boat is a few pixels. It now opens from 200 m. The rule on the server stays at 690 m, so no order that was accepted before is refused now.
+
+## 2026-12-28 · The captain can look out from the wheel
+
+The maintainer asked for a first-person view at sea, to look round the ship and up at the sky, on a button. It is [an optional way to look](navigation-and-hud.md#from-the-captains-eyes): the captain stands at the wheel and does not walk the deck, and no order needs it. It is presentation only, so the server knows nothing of it.
+
+It reuses the one sailing camera instead of adding a second. The near plane comes in from 2 m to 16 cm while it is on, which costs depth precision far away, so look at a distant coast when changing it. The horizon stays level rather than rolling with the deck, because a rolling horizon is what makes people seasick at a screen.

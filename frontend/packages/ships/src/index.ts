@@ -316,6 +316,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     return {
       root,
       spec,
+      helmEye: crew.helmEye,
       get damageFraction() {
         return cloth?.damage ?? 0;
       },
@@ -366,7 +367,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           sweeps ??= createSweeps(root, spec.beamM, watch, options.sweepWater);
         sweeps?.update(rowing, ctx.timeSec, calm, inSight, quality, ctx.lampLevel ?? Number(rig.lightsOn));
         crew.update(
-          rig.boarding && distance < 155
+          rig.captainView || (rig.boarding && distance < 155)
             ? quality === 'low'
               ? 'simple'
               : 'full'

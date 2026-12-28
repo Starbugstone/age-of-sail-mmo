@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
@@ -10,6 +13,7 @@ import { castHand, dressCaptain, linear, SLOTS } from './crewCast';
 import { CREW_TEXELS } from './crewMaterial';
 import { createCrew } from './crewView';
 import { fistRest, joint, JOINTS, solvedPoint, type JointName } from './figure';
+import { loadShip } from './index';
 import wardrobeSpec from './wardrobe.json';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
@@ -111,6 +115,48 @@ const gap = (a: { x: number; y: number; z: number }, b: { x: number; y: number; 
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
+  it('stands above the captain’s planks, clear of the wheel or tiller', () => {
+    const { helmEye } = fixture(spec).crew;
+    const at = spec.crewStations.find((station) => station.job === 'captain')!;
+    expect(helmEye.x).toBe(at.x);
+    expect(helmEye.y - at.y).toBeCloseTo(1.62);
+    expect(helmEye.z - at.z).toBeGreaterThan(0.08);
+    if (spec !== coaster) {
+      const { hub, rim } = wardrobeSpec.helm;
+      expect(helmEye.y - at.y).toBeGreaterThan(hub[1]! + rim);
+      expect(at.z + hub[2]! - helmEye.z).toBeGreaterThan(0.18);
+    }
+  });
+
+  it.each([
+    ['full', false],
+    ['full', true],
+    ['simple', true],
+  ] as const)('hides only the captain’s head at once on %s, reduced motion %s', (lod, calm) => {
+    const ship = fixture(spec);
+    const { crew } = ship;
+    const captain = crew.hands.length - 1;
+    const steer = (captainView: boolean, frame: number) =>
+      play(ship, () => ({ captainView, rudder: 0.6 }), calm ? 1 + frame / 60 : 1, calm, lod);
+    steer(false, 0);
+    const before = crew.texels.slice();
+    const neck = point(crew, captain, 'neck');
+    expect(gap(point(crew, captain, 'head'), neck)).toBeGreaterThan(0.05);
+    steer(true, 1);
+    for (const name of ['neck', 'head', 'queue'] as const) {
+      expect(gap(point(crew, captain, name), neck)).toBeLessThan(1e-5);
+      expect(gap(point(crew, captain, name, [1, 2, 3]), neck)).toBeLessThan(1e-5);
+    }
+    const row = captain * CREW_TEXELS * 4;
+    expect(crew.texels.slice(0, row)).toEqual(before.slice(0, row));
+    for (const side of ['L', 'R'] as const) {
+      const name = `hand${side}` as const;
+      expect(point(crew, captain, name, fistRest(side))).toEqual(solvedPoint(before, row, name, fistRest(side)));
+    }
+    steer(false, 2);
+    expect(crew.texels).toEqual(before);
+  });
+
   it.each(Object.keys(scenarios))(
     'keeps hands on their work and limbs whole while %s',
     (name) => {
@@ -199,6 +245,33 @@ describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
     expect(first.crew.texels).toEqual(still);
     expect(new Set(first.crew.inspect().activities)).toEqual(new Set(['idle']));
   });
+});
+
+it('shows the helm on Low only while looking through the captain’s eyes', async () => {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine);
+  const ship = await loadShip(scene, {
+    id: brig.id,
+    quality: 'low',
+    resolveAssetUrl(url) {
+      const type = url.endsWith('.glb') ? 'model/gltf-binary' : 'image/png';
+      return `data:${type};base64,${readFileSync(directory + basename(url)).toString('base64')}`;
+    },
+  });
+  const { x, y, z } = ship.helmEye;
+  const camera = new FreeCamera('Helm', new Vector3(x, y, z), scene);
+  const ctx = { camera, focus: Vector3.Zero(), dtSec: 1 / 60, timeSec: 1 };
+  const band = (captainView: boolean) => {
+    ship.updateRig(ctx, { ...calmRig, captainView });
+    return ship.inspectCrew().lod;
+  };
+  expect(band(false)).toBe('hidden');
+  expect(band(true)).toBe('simple');
+  expect(band(false)).toBe('hidden');
+  ship.setQuality('medium');
+  expect(band(true)).toBe('full');
+  ship.dispose();
 });
 
 it('poses a distant watch in 24ths of a second, and at once after a cut or a jump of the clock', () => {

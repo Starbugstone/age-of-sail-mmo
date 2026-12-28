@@ -263,6 +263,8 @@ const showDuel = computed(() => {
   return !d.result || !!d.startMs || d.outgoing || duelNow.value < d.resolvedMs + 15000;
 });
 const combatHud = computed(() => duelling.value || showKraken.value);
+/** A fight has its own camera, and at a berth nobody stands at the wheel. */
+const canLookOut = computed(() => !docked.value && !combatHud.value);
 const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
 // The market's trade cues follow the same mute and effects volume as the sea.
 provide(tradeSoundKey, () => sound.value);
@@ -1308,6 +1310,17 @@ onBeforeUnmount(() => {
         <span v-if="minimized && (ship.message || pirates)" class="flag" aria-hidden="true">!</span>
         <span v-else-if="minimized && ship.target" class="flag" aria-hidden="true">◆</span>
       </button>
+      <button
+        v-if="compact && canLookOut"
+        v-show="!menu"
+        type="button"
+        class="eye-toggle"
+        aria-label="See from the captain’s eyes"
+        :aria-pressed="ship.captainView"
+        @click="game?.captainView()"
+      >
+        <UiIcon name="eye" />
+      </button>
       <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
         <CaptainPlate
           v-if="expanded"
@@ -1416,9 +1429,22 @@ onBeforeUnmount(() => {
               >
               <TownPin v-if="town" :id="town.id" />
             </div>
-            <button aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
-              {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" class="m-key" aria-hidden="true">M</kbd>
-            </button>
+            <div class="views">
+              <button aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
+                {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" class="m-key" aria-hidden="true">M</kbd>
+              </button>
+              <button
+                v-if="!compact && canLookOut"
+                class="own-eyes"
+                aria-label="See from the captain’s eyes"
+                aria-keyshortcuts="V"
+                title="See from the captain’s eyes"
+                :aria-pressed="ship.captainView"
+                @click="game?.captainView()"
+              >
+                <UiIcon name="eye" /><kbd class="m-key" aria-hidden="true">V</kbd>
+              </button>
+            </div>
           </div>
         </div>
         <div v-if="!compact || !menu" id="quest-slot" class="quest-slot">
@@ -2140,13 +2166,23 @@ small {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.map .plate > button {
+.views {
   display: flex;
+  gap: 5px;
+  width: 100%;
+}
+.views button {
+  display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
   gap: 0.5em;
-  width: 100%;
   padding-block: 0.25em;
+}
+.views .own-eyes {
+  --icon: 21px;
+  flex: none;
+  padding-inline: 0.45em;
 }
 .quest-slot {
   position: absolute;

@@ -36,6 +36,7 @@ describe('touch and mouse on the sea', () => {
     orbit: vi.fn(),
     fling: vi.fn((_yaw: number, _tilt: number) => undefined),
     pinchZoom: vi.fn(),
+    freeLook: false,
   };
   const pick = vi.fn();
   const hail = vi.fn((_x: number, _y: number, _touch: boolean) => false);
@@ -77,6 +78,14 @@ describe('touch and mouse on the sea', () => {
     for (let i = 1; i <= 6; i++) send('pointermove', 100 + 20 * i, 100, 1000 + 16 * i);
     send('pointerup', 220, 100, 1400);
     expect(rig.fling).toHaveBeenCalledExactlyOnceWith(0, 0);
+  });
+
+  it('looks up at once through the captain’s own eyes', () => {
+    rig.freeLook = true;
+    send('pointerdown', 100, 100, 1000);
+    send('pointermove', 130, 110, 1016);
+    rig.freeLook = false;
+    expect(rig.orbit.mock.lastCall![1]).toBeCloseTo(10 * 0.0032);
   });
 
   it('tilts only once a drag clearly rises or falls', () => {

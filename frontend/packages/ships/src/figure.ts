@@ -428,7 +428,7 @@ const leg = limb(),
   arm = limb();
 
 /** Pose every joint of a man of the given size. Feet and hands come first, the body gives way to them. */
-export function solveFigure(p: Stance, size: number, out: Float32Array, offset = 0) {
+export function solveFigure(p: Stance, size: number, out: Float32Array, offset = 0, hideHead = false) {
   function write(joint: { slot: number; from: V }, turn: M, to: V, scale = size) {
     const x = joint.from[0]!,
       y = joint.from[1]!,
@@ -481,12 +481,20 @@ export function solveFigure(p: Stance, size: number, out: Float32Array, offset =
   times(chestTurn, spineTurn, turned(0.6 * back.yaw, 0.55 * back.pitch, 0.5 * back.roll, m));
   write(body.spine, spineTurn, from(spine, pelvisTurn, pelvis, toSpine));
   write(body.chest, chestTurn, from(chest, spineTurn, spine, toChest));
-  times(headTurn, stand, turned(p.head.yaw, p.head.pitch, p.head.roll, m));
-  between(neckTurn, chestTurn, headTurn);
-  write(body.neck, neckTurn, from(neck, chestTurn, chest, toNeck));
-  write(body.head, headTurn, from(head, neckTurn, neck, toHead));
-  times(m, headTurn, turned(0, 0.5 * loose.z - 0.4 * p.head.pitch, loose.x, m));
-  write(body.queue, m, from(u, headTurn, head, toQueue));
+  from(neck, chestTurn, chest, toNeck);
+  if (hideHead) {
+    // The collar blends into the neck. Keep its vertices here on the shoulders.
+    write(body.neck, chestTurn, neck, 0);
+    write(body.head, chestTurn, neck, 0);
+    write(body.queue, chestTurn, neck, 0);
+  } else {
+    times(headTurn, stand, turned(p.head.yaw, p.head.pitch, p.head.roll, m));
+    between(neckTurn, chestTurn, headTurn);
+    write(body.neck, neckTurn, neck);
+    write(body.head, headTurn, from(head, neckTurn, neck, toHead));
+    times(m, headTurn, turned(0, 0.5 * loose.z - 0.4 * p.head.pitch, loose.x, m));
+    write(body.queue, m, from(u, headTurn, head, toQueue));
+  }
   times(m, chestTurn, turned(0, 0.35 * loose.z - 0.5 * back.pitch, 0.5 * loose.x, m));
   write(body.knot, m, from(u, chestTurn, chest, toKnot));
   times(m, turned(0, -0.8 * hips.pitch, 0, m), turned(0, 0.8 * loose.z, 0.8 * loose.x, n));

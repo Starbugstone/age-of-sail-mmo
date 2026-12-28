@@ -14,7 +14,7 @@ export const LONG_PRESS_MS = 480;
  * stops a gliding view does only that. */
 export function bindWaterInput(
   canvas: HTMLCanvasElement,
-  rig: Pick<CameraRig, 'grab' | 'orbit' | 'fling' | 'pinchZoom'>,
+  rig: Pick<CameraRig, 'grab' | 'orbit' | 'fling' | 'pinchZoom' | 'freeLook'>,
   pick: (x: number, y: number, append: boolean) => void,
   hail: (x: number, y: number, touch: boolean) => boolean,
 ): () => void {
@@ -82,7 +82,7 @@ export function bindWaterInput(
         return;
       }
       rise += motion.dy;
-      const dy = Math.abs(rise) > TILT_AFTER_PX ? motion.dy : 0;
+      const dy = rig.freeLook || Math.abs(rise) > TILT_AFTER_PX ? motion.dy : 0;
       const turn = -motion.dx * YAW_PER_PX;
       const nod = dy * TILT_PER_PX;
       rig.orbit(turn, nod);

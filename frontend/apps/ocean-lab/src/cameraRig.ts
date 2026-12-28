@@ -4,6 +4,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { angleDelta, clamp, smooth, type QualityPreset, type ShipVisualSpec, type Vec2 } from '@aos/contracts';
 import { fleet } from '@aos/trade-lab';
 import { CameraDirector, type Steerable } from './cameraDirector';
+import { CaptainView } from './captainView';
 import { OrbitAxis } from './orbitFeel';
 
 const CLOSE_RADIUS_M = 38;
@@ -122,8 +123,14 @@ export class CameraRig implements Steerable {
     return this.camera.alpha;
   }
 
+  /** He looks both ways at once. Round the ship a level sweep must not nod the view. */
+  get freeLook(): boolean {
+    return this.captain.shown;
+  }
+
   /** The hand is on the view: stop any glide or camera move at once. */
   grab(): boolean {
+    if (this.captain.shown) return this.captain.grab();
     const running = !!(this.yawAxis.velocity || this.tiltAxis.velocity);
     this.yawAxis.velocity = this.tiltAxis.velocity = 0;
     this.director.yield();
@@ -132,6 +139,11 @@ export class CameraRig implements Steerable {
 
   /** A drag of the view, radians. */
   orbit(yawRad: number, tiltRad: number): void {
+    if (this.captain.shown) return this.captain.look(yawRad, tiltRad);
+    this.swing(yawRad, tiltRad);
+  }
+
+  private swing(yawRad: number, tiltRad: number): void {
     this.orbitOffset += yawRad;
     this.yawAxis.push(yawRad);
     const tilt = clamp(this.tilt + tiltRad, TILT_DOWN, TILT_UP);
@@ -142,6 +154,7 @@ export class CameraRig implements Steerable {
   /** The hand let go at this speed, radians per second. */
   fling(yawRadS: number, tiltRadS: number): void {
     if (this.reducedMotion) return;
+    if (this.captain.shown) return this.captain.fling(yawRadS, tiltRadS);
     this.yawAxis.velocity = yawRadS;
     this.tiltAxis.velocity = tiltRadS;
   }
@@ -156,6 +169,7 @@ export class CameraRig implements Steerable {
 
   /** Bring the view back behind the ship, level. */
   recentre(headingRad: number): void {
+    if (this.captain.shown) return this.captain.ahead();
     this.grab();
     this.director.play({ bearing: headingRad - ASTERN_ORBIT, tilt: 0, seconds: 0.9 });
   }
@@ -180,6 +194,8 @@ export class CameraRig implements Steerable {
   private rushX = 0;
   private rushZ = 0;
   private rushRange = 0;
+  /** The view from the captain's own eyes, which borrows this camera (captainView.ts). */
+  readonly captain: CaptainView;
 
   constructor(scene: Scene, canvas: HTMLCanvasElement) {
     this.camera = new ArcRotateCamera('lab-camera', 0, 1.2, 120, Vector3.Zero(), scene);
@@ -188,13 +204,15 @@ export class CameraRig implements Steerable {
     this.camera.fov = CHASE_FOV;
     // Keep the lab's own follow and pointer controls.
     this.camera.inputs.clear();
+    this.captain = new CaptainView(this.camera);
 
     canvas.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
-        this.director.yield();
         const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
+        if (this.captain.shown) return this.captain.magnify(Math.exp(-pixels * 0.002));
+        this.director.yield();
         this.wheelTarget = clamp(Math.max(this.minZoom, this.wheelTarget) + pixels * 0.0008, this.minZoom, 1);
       },
       { passive: false },
@@ -204,6 +222,7 @@ export class CameraRig implements Steerable {
   pinchZoom(factor: number): void {
     // Keep the distance under the fingers proportional throughout a pinch.
     if (!Number.isFinite(factor) || factor <= 0) return;
+    if (this.captain.shown) return this.captain.magnify(1 / factor);
     this.director.yield();
     const start = Math.max(this.minZoom, this.gestureZoom);
     this.gestureZoom = this.wheelTarget = clamp(start + Math.log(factor) / Math.log(RADIUS_RATIO), this.minZoom, 1);
@@ -211,9 +230,11 @@ export class CameraRig implements Steerable {
 
   /** Wheel notches arrive in jumps. Ease across the intermediate detail levels even on a paused sea. */
   advanceZoom(frameSec: number): void {
+    this.captain.giveBack();
+    this.captain.step(frameSec, this.reducedMotion);
     this.director.step(frameSec);
     if (this.yawAxis.velocity || this.tiltAxis.velocity)
-      this.orbit(this.yawAxis.glide(frameSec), this.tiltAxis.glide(frameSec));
+      this.swing(this.yawAxis.glide(frameSec), this.tiltAxis.glide(frameSec));
     this.camera.alpha += this.yawAxis.step(frameSec);
     this.tiltAxis.step(frameSec);
     // Temporarily return to chase for tracked shots. The first gesture there starts at chase.

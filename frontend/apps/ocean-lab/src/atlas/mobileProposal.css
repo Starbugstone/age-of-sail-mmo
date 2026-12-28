@@ -109,6 +109,30 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+/* Under the small compass, where neither thumb steers. It stays when the command panel is folded away. */
+.sailing.compact .eye-toggle {
+  --icon: 26px;
+  position: absolute;
+  pointer-events: auto;
+  z-index: 1;
+  top: 84px;
+  left: 18px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--m-line);
+  border-radius: 50%;
+  background: var(--m-panel);
+  color: var(--m-title);
+  box-shadow: var(--sea-shadow);
+  touch-action: manipulation;
+}
+.sailing.compact .eye-toggle[aria-pressed='true'] {
+  color: var(--sea-ink);
+  background: var(--m-gold);
+}
 .sailing.compact.minimized .helm-toggle {
   inset: auto 12px 10px auto;
   width: 54px;

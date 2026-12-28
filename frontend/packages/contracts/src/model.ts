@@ -333,6 +333,8 @@ export interface SkipperLook {
 }
 
 export interface RigState {
+  /** The camera stands in the captain's eyes this frame. */
+  readonly captainView?: boolean;
   /** The pulled-back camera must keep both captains' guns and sweeps visible. */
   readonly duelParticipant?: boolean;
   /** Water surface in scene metres at the design waterline probes, in buoyancyPoints order. */

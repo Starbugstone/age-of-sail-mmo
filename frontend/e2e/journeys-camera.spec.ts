@@ -159,3 +159,66 @@ test('the camera turns with the ship only under the manual helm at sailing zoom'
   test.info().annotations.push({ type: 'camera yaw (degrees)', description: JSON.stringify(yaw) });
   console.log('camera yaw (degrees)', JSON.stringify(yaw));
 });
+
+test('the captain looks out through his own eyes and back', async ({ page }) => {
+  test.setTimeout(8 * 60_000);
+  interface Felt {
+    viewRad: number;
+    viewM: number;
+    captainView: boolean;
+  }
+  const felt = () =>
+    page.evaluate(
+      () => (window as unknown as { __maestrale: { inspect(): { felt: Felt } } }).__maestrale.inspect().felt,
+    );
+  const shows = (on: boolean) => expect.poll(async () => (await felt()).captainView, { timeout: 60_000 }).toBe(on);
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 120_000 });
+  const eyes = page.getByRole('button', { name: 'See from the captain’s eyes' });
+  const outside = await felt();
+  expect(outside.viewM).toBeGreaterThan(30);
+
+  await test.step('the button puts the camera at the wheel', async () => {
+    await expect(eyes).toHaveAttribute('aria-pressed', 'false');
+    await eyes.click();
+    await shows(true);
+    await expect(eyes).toHaveAttribute('aria-pressed', 'true');
+  });
+  await test.step('a drag turns his head', async () => {
+    const before = (await felt()).viewRad;
+    await page.mouse.move(560, 200);
+    await page.mouse.down();
+    await page.mouse.move(360, 260, { steps: 6 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => Math.abs(turn(before, (await felt()).viewRad)), { timeout: 60_000 })
+      .toBeGreaterThan(40);
+    await expect(page.getByTestId('course')).toBeHidden();
+  });
+  await test.step('V returns to the view outside, as it was', async () => {
+    await page.keyboard.press('v');
+    await shows(false);
+    const after = await felt();
+    expect(after.viewM).toBeCloseTo(outside.viewM, 0);
+    expect(Math.abs(turn(outside.viewRad, after.viewRad))).toBeLessThan(5);
+  });
+  await test.step('a phone has the button under the compass, clear of the other controls', async () => {
+    for (const [width, height] of [
+      [390, 844],
+      [320, 568],
+      [640, 320],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(eyes).toBeInViewport({ ratio: 1 });
+      // A trial click fails when anything lies over the button.
+      await eyes.click({ trial: true });
+    }
+    await eyes.click();
+    await shows(true);
+  });
+  await test.step('at a berth he has left the wheel', async () => {
+    await page.getByRole('button', { name: 'Dock at Venice' }).click();
+    await expect(eyes).toBeHidden({ timeout: 60_000 });
+    await shows(false);
+  });
+});

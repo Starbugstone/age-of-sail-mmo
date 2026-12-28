@@ -125,6 +125,7 @@ The server determines how each weather revision affects speed, routes, damage an
 ## 5. Camera, navigation and accessibility
 
 - Close chase/orbit view: look along the ship, appreciate sail shape, waves and horizon. Not an on-foot first-person simulation requirement.
+- Captain's eyes: an optional [first-person view from the helm](navigation-and-hud.md#from-the-captains-eyes) for looking round the ship and up at the sky. Nothing in the game requires it.
 - Elevated tactical view: smooth zoom/rotation to read coastlines, traffic, docking and navigation; no mandatory camera switch for routine sailing. Maintain a useful view at all zoom levels with LOD.
 - Chart view: separate nautical map with compass, known ports, discovered routes, wind, travel estimates, market freshness and route planning. Keep a clean trading interface inspired by the clarity of a modern economic simulator.
 - Camera follows horizontal position smoothly, with restrained vertical follow and horizon stabilisation independent of hull pitch/roll. User can adjust shake, zoom, rotation and motion; reduced motion removes aggressive camera movement, flashing, excessive spray and nonessential effects. Keep horizon and direction cues legible, support text scale/contrast and use icons/text/patterns as well as colour. Night scenes stay usable.

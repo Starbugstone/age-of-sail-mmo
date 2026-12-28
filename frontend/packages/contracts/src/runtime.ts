@@ -162,6 +162,8 @@ export interface ShipDress {
 export interface ShipVisual {
   readonly root: TransformNode;
   readonly spec: ShipVisualSpec;
+  /** Captain's eye in ship metres: x starboard, y up, z ahead. */
+  readonly helmEye: Vec3;
   /** Last pose applied to the hull. Undefined before the first frame. */
   readonly pose?: ShipPose | undefined;
   readonly damageFraction: number;

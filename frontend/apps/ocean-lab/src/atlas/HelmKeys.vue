@@ -6,6 +6,7 @@ const keys: [string, string][] = [
   ['O', 'Oars'],
   ['X', 'Anchor'],
   ['E', 'Dock, hail or cast nets, whatever is offered'],
+  ['V', 'See from the captain’s eyes, or from outside'],
   ['C', 'Look ahead again'],
   ['M', 'Chart'],
   ['I', 'Cargo'],

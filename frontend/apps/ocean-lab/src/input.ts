@@ -8,7 +8,8 @@ const SAIL_KEYS = new Map([
   ['KeyS', -1],
   ['ArrowDown', -1],
 ]);
-type Action = 'row' | 'anchor' | 'chart' | 'contracts' | 'diagnostics' | 'help' | 'reset' | 'recentre' | 'escape';
+type Action =
+  'row' | 'anchor' | 'chart' | 'contracts' | 'diagnostics' | 'help' | 'reset' | 'recentre' | 'captainView' | 'escape';
 const ACTION_KEYS = new Map<string, Action>([
   ['KeyO', 'row'],
   ['KeyX', 'anchor'],
@@ -18,10 +19,11 @@ const ACTION_KEYS = new Map<string, Action>([
   ['Backquote', 'diagnostics'],
   ['KeyR', 'reset'],
   ['KeyC', 'recentre'],
+  ['KeyV', 'captainView'],
   ['Escape', 'escape'],
 ]);
 
-const HELM_ACTIONS = new Set<Action>(['reset', 'recentre', 'escape', 'anchor', 'row']);
+const HELM_ACTIONS = new Set<Action>(['reset', 'recentre', 'captainView', 'escape', 'anchor', 'row']);
 
 export function helmAction({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): Action | undefined {
   if (key === '?') return 'help';
