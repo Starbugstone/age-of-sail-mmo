@@ -173,7 +173,7 @@ final class OutpostService
             ledger: [LedgerLine::silver($total, $counterparty), new LedgerLine('hold', $good, -$units, $counterparty)],
         );
         $at = \DateTimeImmutable::createFromFormat('U.v', \sprintf('%d.%03d', intdiv($now, 1000), $now % 1000), new \DateTimeZone('UTC'));
-        $receipt = $this->market->settleProvisions($state, $effects, $key, $at ?: throw new \LogicException('Invalid server time.'));
+        $receipt = $this->market->settleProvisions($state, $effects, $key, $at ?: throw new \LogicException('Invalid server time.'), $costs);
         $this->store->save($outpost['id'], $good, $stock + $units, $now);
         $this->store->observe($userId, $outpost, $now);
 

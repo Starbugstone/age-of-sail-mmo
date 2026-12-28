@@ -961,3 +961,9 @@ A captain sent to a wreck found a label over empty water, and it went out as the
 The scenes are client-side scenery built from ships and painters that the game already had, so they add no download of art and nothing for the server to keep. The cost is that a scene belongs to one captain. Two ships side by side do not see each other's wreck, and nobody can run into one. Making it solid would mean the server placing it for everyone, which is a different feature.
 
 The page used to open from 450 m, where a small boat is a few pixels. It now opens from 200 m. The rule on the server stays at 690 m, so no order that was accepted before is refused now.
+
+## 2026-12-28 · A still captain asks half as often, and the market index is gone
+
+A captain standing still at a berth was polled every 3 s because scheduled merchants passed nearby, although nothing on screen depended on it. That captain now waits 6 s, unless another captain's ship, a hail or a hunting ground is near. Ships whose captain has left count too, so the saving is for quiet ports. The cost is that a new visitor can appear up to 3 s later. Walking, boarding or making sail brings back the ordinary pace ([rules](movement-sync.md#quiet-water)).
+
+Cron also built the half-hourly market index of the [2026-12-15 decision](#2026-12-15--server-ranked-trade-leads-from-the-cached-survey). Trade leads have since moved to the prices each account has seen, so nothing read it, and it is removed. The market history keeps its own survey. The measurements and their limits are in [the hosting estimate](hosting-estimate.md).

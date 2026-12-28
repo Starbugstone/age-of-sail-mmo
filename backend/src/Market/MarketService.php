@@ -32,6 +32,7 @@ use Psr\Clock\ClockInterface;
 
 /**
  * @phpstan-import-type CaptainRow from CaptainStore
+ * @phpstan-import-type Costs from CaptainStore
  * @phpstan-import-type Line from MarketRules
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type Settlement from WorldMap
@@ -708,12 +709,14 @@ final class MarketService
         return $this->spendAtSea($state, $effects, $key, 'toll', $now, $duel);
     }
 
-    /** A sale to an outpost. The caller holds the captain, ship and inventory locks.
+    /** A sale to an outpost. The caller holds the captain, ship and inventory locks and read the costs under them.
+     * @param Costs $costs
+     *
      * @return array<string,mixed>
      */
-    public function settleProvisions(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    public function settleProvisions(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now, array $costs): array
     {
-        return $this->spendAtSea($state, $effects, $key, 'outpost', $now);
+        return $this->spendAtSea($state, $effects, $key, 'outpost', $now, costs: $costs);
     }
 
     /** What a story's choice cost and gave. The caller holds the captain, ship and inventory locks.
@@ -753,11 +756,13 @@ final class MarketService
     }
 
     /** @param array<string,mixed>|null $duel
+     * @param Costs|null $costs
+     *
      * @return array<string,mixed>
      */
-    private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now, ?array $duel = null): array
+    private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now, ?array $duel = null, ?array $costs = null): array
     {
-        $costs = $this->captains->costs($state->id, lock: true);
+        $costs ??= $this->captains->costs($state->id, lock: true);
         $result = $this->apply($state, $effects, $key, $kind, $now, $duel);
         if ($effects->cargoDeltas) {
             $this->updateLoad($result['state'], $now);

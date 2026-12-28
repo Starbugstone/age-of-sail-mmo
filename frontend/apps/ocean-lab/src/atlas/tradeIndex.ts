@@ -19,7 +19,7 @@ import {
   type News,
 } from './markets';
 
-// Mirror MarketIndex: a pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
+// A pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
 export const SHORT = 75,
   GLUT = 125;
 const KEEP = 4;
@@ -80,7 +80,7 @@ export function mapIndex(entries: Iterable<{ port: string; commodity: string; li
 
 /**
 /**
- * Every listed line on the map at `now`, like PortMarket::survey: untouched or, in solo play, at
+ * Every listed line on the map at `now`: untouched or, in solo play, at
  * the saved stock as it recovers, both through the public event schedule, with the built-in
  * timetable's merchant units.
  */
@@ -112,7 +112,7 @@ export function soloIndex(store: SoloStore, now = Date.now()) {
 const byId = new Map(towns.map((t) => [t.id, t]));
 const km = (a: Town, b: Town) => Math.round(distance(a.pos, b.pos) / 1000);
 
-/** The nearest shortages and gluts heard at this quay, like MarketIndex::news. */
+/** The nearest shortages and gluts heard at this quay. */
 export function nearbyNews(index: MapIndex, here: Town, limit = 4): News[] {
   return index.notable
     .filter((n) => n.port !== here.id && byId.has(n.port))
