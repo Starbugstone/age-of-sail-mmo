@@ -10,7 +10,6 @@ const engines: NullEngine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.dispose()));
 
 const helmEye = { x: 0, y: 5.4, z: -9.3 };
-const brig = { lengthM: 30, beamM: 8 };
 
 function aboard(heading = 0.6) {
   const engine = new NullEngine();
@@ -38,7 +37,6 @@ function aboard(heading = 0.6) {
   frame();
   return {
     rig,
-    hull,
     pose,
     frame,
     run,
@@ -135,10 +133,45 @@ describe('the view from the captain’s eyes', () => {
     rig.orbit(2 * Math.PI + 0.4, 0.5);
     run(0.5);
     rig.recentre(pose.heading);
-    expect(rig.captain.yaw).toBeCloseTo(2 * Math.PI);
+    expect(rig.captain.yaw).toBeCloseTo(0.4);
+    run(2);
+    expect(Math.abs(Math.atan2(ahead().x, ahead().z) - pose.heading)).toBeLessThan(1e-3);
+    expect(ahead().y).toBeCloseTo(0, 3);
+  });
+
+  it('turns back to the bow at a walk, at once under reduced motion, and never against the hand', () => {
+    const { rig, frame, run, pose } = aboard();
+    rig.captain.toggle();
+    frame();
+    const astern = () => {
+      rig.orbit(3 - rig.captain.yaw, 0);
+      run(0.5);
+      rig.recentre(pose.heading);
+    };
+    astern();
+    run(0.1);
+    expect(rig.captain.yaw).toBeGreaterThan(1.2);
+    rig.grab();
+    const held = rig.captain.yaw;
     run(0.5);
-    expect(Math.abs(Math.atan2(ahead().x, ahead().z) - pose.heading)).toBeLessThan(1e-4);
-    expect(ahead().y).toBeCloseTo(0, 4);
+    expect(rig.captain.yaw).toBe(held);
+    astern();
+    rig.reducedMotion = true;
+    frame();
+    expect(rig.captain.yaw).toBeCloseTo(0, 9);
+  });
+
+  it('opens past the mast, on the side the wind keeps clear of the boom', () => {
+    const { rig, frame, ahead, pose } = aboard();
+    for (const windRad of [-1, 1.4]) {
+      rig.captain.windRad = windRad;
+      rig.captain.toggle();
+      frame();
+      const off = Math.atan2(ahead().x, ahead().z) - pose.heading;
+      expect(Math.sign(off)).toBe(Math.sign(windRad));
+      expect(Math.abs(off)).toBeCloseTo(0.28, 4);
+      rig.captain.toggle();
+    }
   });
 
   it('runs on after a flick, but not under reduced motion', () => {
@@ -159,22 +192,14 @@ describe('the view from the captain’s eyes', () => {
     expect(captainLens(0)).toBeLessThan(1.5);
   });
 
-  it('knows a tap on his own deck from one on the sea beyond the rail', () => {
-    const { rig, hull, pose, frame } = aboard(0);
-    Object.assign(pose, { roll: 0, pitch: 0 });
+  it('leaves the bearing of the sailing camera to the scenes composed for it', () => {
+    const { rig, frame, run } = aboard();
+    const outside = rig.alpha;
     rig.captain.toggle();
     frame();
-    const aims = (bearing: number, down: number) =>
-      rig.captain.aimsAboard(
-        hull,
-        helmEye,
-        new Vector3(Math.sin(bearing) * Math.cos(down), -Math.sin(down), Math.cos(bearing) * Math.cos(down)),
-        brig,
-      );
-    expect(aims(0, 0.2)).toBe(true); // the waist of the ship
-    expect(aims(0, 0.02)).toBe(false); // over the bow
-    expect(aims(Math.PI / 2, 0.6)).toBe(true); // the planks beside him
-    expect(aims(Math.PI / 2, 0.1)).toBe(false); // over the rail
-    expect(aims(Math.PI, 0.05)).toBe(false); // astern
+    rig.orbit(2, 0);
+    run(0.5);
+    expect(rig.alpha).toBeCloseTo(outside, 6);
+    expect(Math.abs(rig.camera.alpha - outside)).toBeGreaterThan(1);
   });
 });

@@ -1,7 +1,7 @@
 import type { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { clamp, type Vec3 } from '@aos/contracts';
+import { angleDelta, clamp, type Vec3 } from '@aos/contracts';
 import { OrbitAxis } from './orbitFeel';
 
 const FOV = 1.05;
@@ -14,9 +14,11 @@ const NEAR_M = 0.16;
 const LOWEST = -1.25;
 const HIGHEST = 1.5;
 const GLASS = 4;
-/** The top of the bulwark stands about this far below his eye on every hull. */
-const RAIL_BELOW_EYE_M = 0.7;
 const EASE_SEC = 0.1;
+/** The mast stands straight ahead of the wheel: he looks past it by this much, radians. */
+const PAST_MAST = 0.28;
+/** Turning back to the bow takes about three times this long. */
+const TURN_SEC = 0.13;
 
 /** The lens for this shape of screen, radians from top to bottom, before the glass is raised. */
 export function captainLens(aspect: number): number {
@@ -34,6 +36,9 @@ export class CaptainView {
   /** Where he looks, radians: from the bow towards starboard, and up from the horizon. */
   yaw = 0;
   pitch = 0;
+  /** Where the wind comes from, radians from the bow to starboard. The boom swings to the other side. */
+  windRad = 0;
+  private turning = false;
   private readonly yawAxis = new OrbitAxis();
   private readonly pitchAxis = new OrbitAxis();
   private glass = 1;
@@ -48,16 +53,23 @@ export class CaptainView {
     return !!this.lent;
   }
 
+  /** Where the sailing camera itself looks from, also while he borrows it. */
+  get outsideAlpha(): number {
+    return this.lent?.alpha ?? this.camera.alpha;
+  }
+
   toggle(): void {
     this.wanted = !this.wanted;
     this.grab();
-    this.yaw = this.pitch = this.yawAxis.lead = this.pitchAxis.lead = 0;
+    this.yaw = this.clear;
+    this.pitch = this.yawAxis.lead = this.pitchAxis.lead = 0;
     this.glass = this.glassGoal = 1;
   }
 
   grab(): boolean {
     const running = !!(this.yawAxis.velocity || this.pitchAxis.velocity);
     this.yawAxis.velocity = this.pitchAxis.velocity = 0;
+    this.turning = false;
     return running;
   }
 
@@ -76,17 +88,29 @@ export class CaptainView {
     if (Number.isFinite(factor) && factor > 0) this.glassGoal = clamp(this.glassGoal * factor, 1, GLASS);
   }
 
-  /** Straight ahead over the bow again. */
+  /** Ahead past the mast, on the side the boom leaves open. */
+  private get clear(): number {
+    return Math.sign(this.windRad) * PAST_MAST;
+  }
+
+  /** Back to the view ahead. */
   ahead(): void {
     this.grab();
     // The short way round, however often he has turned about.
-    this.turn(-Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)), -this.pitch);
+    this.yaw = this.clear + angleDelta(this.clear, this.yaw);
+    this.turning = true;
     this.glassGoal = 1;
   }
 
   step(dtSec: number, reducedMotion: boolean): void {
     if (this.yawAxis.velocity || this.pitchAxis.velocity)
       this.turn(this.yawAxis.glide(dtSec), this.pitchAxis.glide(dtSec));
+    if (this.turning) {
+      const share = reducedMotion ? 1 : -Math.expm1(-dtSec / TURN_SEC);
+      this.yaw += (this.clear - this.yaw) * share;
+      this.pitch -= this.pitch * share;
+      this.turning = Math.abs(this.clear - this.yaw) + Math.abs(this.pitch) > 1e-4;
+    }
     this.yawAxis.step(dtSec);
     this.pitchAxis.step(dtSec);
     this.glass = reducedMotion
@@ -110,22 +134,6 @@ export class CaptainView {
     camera.target.x -= Math.cos(camera.alpha) * Math.sin(camera.beta);
     camera.target.y -= Math.cos(camera.beta);
     camera.target.z -= Math.sin(camera.alpha) * Math.sin(camera.beta);
-  }
-
-  /**
-   * Whether a ray from his eye meets his own ship before the water: it leaves the hull's outline
-   * below the top of the rail. A tap on the deck is not a tap on the sea underneath.
-   */
-  aimsAboard(
-    hull: TransformNode,
-    eye: Vec3,
-    direction: Vector3,
-    { lengthM, beamM }: { lengthM: number; beamM: number },
-  ): boolean {
-    const way = Vector3.TransformNormalToRef(direction, hull.getWorldMatrix().clone().invert(), this.eye);
-    const side = (beamM / 2 - Math.sign(way.x) * eye.x) / Math.max(1e-6, Math.abs(way.x));
-    const end = (lengthM / 2 - Math.sign(way.z) * eye.z) / Math.max(1e-6, Math.abs(way.z));
-    return Math.min(side, end) * way.y < -RAIL_BELOW_EYE_M;
   }
 
   /** Before the sailing camera moves again: hand it back as it was. It sets the rest each frame. */

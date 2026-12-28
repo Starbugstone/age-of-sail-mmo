@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Ray } from '@babylonjs/core/Culling/ray';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Scene } from '@babylonjs/core/scene';
-import type { BoardingParty, RigState, SkipperLook } from '@aos/contracts';
+import type { BoardingParty, QualityPreset, RigState, SkipperLook } from '@aos/contracts';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { castHand, dressCaptain, linear, SLOTS } from './crewCast';
@@ -247,18 +248,23 @@ describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
   });
 });
 
-it('shows the helm on Low only while looking through the captain’s eyes', async () => {
+async function afloat(quality: QualityPreset) {
   const engine = new NullEngine();
   engines.push(engine);
   const scene = new Scene(engine);
   const ship = await loadShip(scene, {
     id: brig.id,
-    quality: 'low',
+    quality,
     resolveAssetUrl(url) {
       const type = url.endsWith('.glb') ? 'model/gltf-binary' : 'image/png';
       return `data:${type};base64,${readFileSync(directory + basename(url)).toString('base64')}`;
     },
   });
+  return { scene, ship };
+}
+
+it('shows the helm on Low only while looking through the captain’s eyes', async () => {
+  const { scene, ship } = await afloat('low');
   const { x, y, z } = ship.helmEye;
   const camera = new FreeCamera('Helm', new Vector3(x, y, z), scene);
   const ctx = { camera, focus: Vector3.Zero(), dtSec: 1 / 60, timeSec: 1 };
@@ -271,6 +277,33 @@ it('shows the helm on Low only while looking through the captain’s eyes', asyn
   expect(band(false)).toBe('hidden');
   ship.setQuality('medium');
   expect(band(true)).toBe('full');
+  ship.dispose();
+});
+
+it('tells a tap on his own ship from one on the sea past her, level and heeled', async () => {
+  const { scene, ship } = await afloat('high');
+  const eye = new Vector3(ship.helmEye.x, ship.helmEye.y, ship.helmEye.z);
+  for (const rollRad of [0, 0.25])
+    for (const headingRad of [0, 2]) {
+      ship.applyPose({ pos: { x: 40, z: -25 }, headingRad, heaveM: 0.6, pitchRad: 0.03, rollRad });
+      scene.meshes.forEach((mesh) => mesh.computeWorldMatrix(true));
+      const world = ship.root.computeWorldMatrix(true);
+      const from = Vector3.TransformCoordinates(eye, world);
+      // In the axes of the ship: bearing from the bow to starboard, and down from her deck.
+      const blocks = (bearing: number, down: number) => {
+        const way = new Vector3(
+          Math.sin(bearing) * Math.cos(down),
+          -Math.sin(down),
+          Math.cos(bearing) * Math.cos(down),
+        );
+        return new Ray(from, Vector3.TransformNormal(way, world)).intersectsMesh(ship.drawnHull()!, true).hit;
+      };
+      expect(blocks(0.2, 0.3)).toBe(true); // the waist
+      expect(blocks(Math.PI / 2, 0.7)).toBe(true); // the planks beside him
+      expect(blocks(Math.PI / 2, 0.05)).toBe(false); // over the rail
+      expect(blocks(Math.PI, 0.05)).toBe(true); // the raised stern behind him
+      expect(blocks(Math.PI, -0.3)).toBe(false); // the sky over it
+    }
   ship.dispose();
 });
 

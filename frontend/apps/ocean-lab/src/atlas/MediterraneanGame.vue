@@ -263,8 +263,6 @@ const showDuel = computed(() => {
   return !d.result || !!d.startMs || d.outgoing || duelNow.value < d.resolvedMs + 15000;
 });
 const combatHud = computed(() => duelling.value || showKraken.value);
-/** A fight has its own camera, and at a berth nobody stands at the wheel. */
-const canLookOut = computed(() => !docked.value && !combatHud.value);
 const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
 // The market's trade cues follow the same mute and effects volume as the sea.
 provide(tradeSoundKey, () => sound.value);
@@ -742,6 +740,8 @@ watch(
 );
 let purseOnArrival: number | undefined;
 const atHelm = () => !docked.value && !ashore.value && !docking.value;
+/** The camera and its button follow this one rule: he is never left in a view without the way out. */
+const canLookOut = computed(() => atHelm() && !combatHud.value);
 function board() {
   approach?.cancel();
   if (ashore.value?.town.id === docked.value?.id) seaNews.value = [];
@@ -1111,6 +1111,7 @@ onMounted(async () => {
         chart: () => toggleChart(),
         selectShip,
         atHelm,
+        lookOut: () => canLookOut.value,
         looking: () => ({
           quay: docked.value && ('landing' in docked.value ? docked.value.landing : docked.value.pos),
           ship: contactsOpen.value ? (selectedShip.value ?? undefined) : undefined,
@@ -1315,7 +1316,8 @@ onBeforeUnmount(() => {
         v-show="!menu"
         type="button"
         class="eye-toggle"
-        aria-label="See from the captain’s eyes"
+        aria-label="Captain’s view"
+        aria-keyshortcuts="V"
         :aria-pressed="ship.captainView"
         @click="game?.captainView()"
       >
@@ -1430,15 +1432,16 @@ onBeforeUnmount(() => {
               <TownPin v-if="town" :id="town.id" />
             </div>
             <div class="views">
-              <button aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
+              <button type="button" aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
                 {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" class="m-key" aria-hidden="true">M</kbd>
               </button>
               <button
                 v-if="!compact && canLookOut"
+                type="button"
                 class="own-eyes"
-                aria-label="See from the captain’s eyes"
+                aria-label="Captain’s view"
                 aria-keyshortcuts="V"
-                title="See from the captain’s eyes"
+                title="Captain’s view (V)"
                 :aria-pressed="ship.captainView"
                 @click="game?.captainView()"
               >

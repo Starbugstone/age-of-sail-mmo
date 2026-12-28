@@ -126,8 +126,11 @@
   border-radius: 50%;
   background: var(--m-panel);
   color: var(--m-title);
-  box-shadow: var(--sea-shadow);
+  box-shadow:
+    0 0 0 1px var(--sea-ink),
+    var(--sea-shadow);
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 .sailing.compact .eye-toggle[aria-pressed='true'] {
   color: var(--sea-ink);
@@ -948,9 +951,10 @@
   font-size: 12px;
   padding: 5px 0;
 }
+/* Below the button for the captain's view. */
 .sailing.compact .wildlife-banner {
   position: absolute;
-  top: 108px;
+  top: 142px;
   left: 10px;
   max-width: min(320px, 100% - 20px);
   padding: 8px 12px;

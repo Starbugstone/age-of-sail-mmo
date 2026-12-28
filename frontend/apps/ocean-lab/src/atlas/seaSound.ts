@@ -52,7 +52,9 @@ export function createSeaSound(audio: SeaAudio, wildlife: Pick<WildlifeView, 'bo
     /** Every frame: the view, the roll of the hull and the breaths drawn in it. */
     frame(ctx: FrameContext, pose: Pick<ShipPose, 'rollRad'>) {
       const eye = ctx.camera.globalPosition;
-      viewRad = Math.atan2(ctx.focus.x - eye.x, ctx.focus.z - eye.z);
+      // The way the view looks, not the way to the ship: the captain at the wheel turns his head.
+      const { m } = ctx.camera.getViewMatrix();
+      viewRad = Math.atan2(m[2]!, m[10]!);
       if (ctx.dtSec > 0) {
         const rate = Math.abs(pose.rollRad - rollRad) / ctx.dtSec;
         rollRate += (Math.min(1, rate) - rollRate) * Math.min(1, 2 * ctx.dtSec);

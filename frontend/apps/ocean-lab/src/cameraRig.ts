@@ -120,7 +120,7 @@ export class CameraRig implements Steerable {
   private readonly yawAxis = new OrbitAxis();
   private readonly tiltAxis = new OrbitAxis();
   get alpha(): number {
-    return this.camera.alpha;
+    return this.captain.outsideAlpha;
   }
 
   /** He looks both ways at once. Round the ship a level sweep must not nod the view. */

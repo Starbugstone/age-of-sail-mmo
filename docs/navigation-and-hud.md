@@ -93,14 +93,14 @@ In the Mediterranean game the camera turns with the ship only under the manual h
 
 ## From the captain's eyes
 
-**V**, or the eye button, puts the player behind the captain's eyes at the wheel. The button stands beside **Chart** under the small chart, and under the compass on a phone. A drag looks anywhere from the planks to almost straight overhead. The wheel or a pinch raises a glass of up to four times. **C** looks ahead over the bow again, and **V** goes back to the view outside, which is where it was left.
+**V**, or the eye button, puts the player behind the captain's eyes at the wheel. The button stands beside **Chart** under the small chart, and under the compass on a phone. A drag looks anywhere from the planks to almost straight overhead. The wheel or a pinch raises a glass of up to four times. The mast stands straight ahead of the wheel, so the view opens 16° to windward of it, the side the boom leaves open. **C** turns back to that view, at once under reduced motion, and **V** goes back to the view outside, which is where it was left.
 
 [`CaptainView`](../frontend/apps/ocean-lab/src/captainView.ts) borrows the sailing camera after that camera has moved for the frame, and hands it back before it moves again. There is still one camera, so the sky, the sea, the names and the course marks need to know nothing about it.
 
 - **The eye rides the hull as drawn,** heave, heel and pitch included, so the deck stays put under it. The horizon stays level, also under reduced motion: the ship rolls round the captain. His head turns with her heading, under the pilot too.
 - **He sees his own hands.** `RigState.captainView` folds away only his head. The rest of him goes on steering. On Low, which draws no crew, the simple crew mesh comes on, because the wheel is part of it.
-- **A tap on the deck plots nothing.** The ray has to clear the rail before it counts as the sea.
-- **Not in a fight or at a berth.** Those have their own view. The choice is kept, and his eyes come back when they end. It is not saved between visits.
+- **A tap on the deck plots nothing.** Nor does one on the rail or the raised stern: the hull as it is drawn stops the ray (`drawnHull`).
+- **Not in a fight or at a berth.** Those have their own view. One rule in the page (`canLookOut`) shows the button and lets the camera follow it, so nobody is left in the view without the button. The choice is kept, and his eyes come back when they end. It is not saved between visits.
 
 ## How the view answers the hand
 

@@ -169,6 +169,8 @@ export interface ShipVisual {
   readonly damageFraction: number;
   /** Render the mounted broadside. Returns true if the fitted meshes changed. */
   setGunPairs(pairs: number): boolean;
+  /** The hull at the detail now drawn, to tell a tap on the ship from one on the sea. */
+  drawnHull(): AbstractMesh | undefined;
   /** Turns the ship out as her captain chose, whole: what is left out is the yard's own. Carvings follow over the next frames. */
   setDress(dress: ShipDress): void;
   inspectCrew(): CrewInspection;

@@ -166,6 +166,7 @@ test('the captain looks out through his own eyes and back', async ({ page }) => 
     viewRad: number;
     viewM: number;
     captainView: boolean;
+    fromHelmM: number;
   }
   const felt = () =>
     page.evaluate(
@@ -174,7 +175,7 @@ test('the captain looks out through his own eyes and back', async ({ page }) => 
   const shows = (on: boolean) => expect.poll(async () => (await felt()).captainView, { timeout: 60_000 }).toBe(on);
   await page.goto('/?quality=low');
   await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 120_000 });
-  const eyes = page.getByRole('button', { name: 'See from the captain’s eyes' });
+  const eyes = page.getByRole('button', { name: 'Captain’s view' });
   const outside = await felt();
   expect(outside.viewM).toBeGreaterThan(30);
 
@@ -183,6 +184,7 @@ test('the captain looks out through his own eyes and back', async ({ page }) => 
     await eyes.click();
     await shows(true);
     await expect(eyes).toHaveAttribute('aria-pressed', 'true');
+    expect((await felt()).fromHelmM).toBeLessThan(0.01);
   });
   await test.step('a drag turns his head', async () => {
     const before = (await felt()).viewRad;
