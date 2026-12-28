@@ -81,7 +81,7 @@ export function createLampHalo(
         float range = length(eye.xyz);
         at = sign(uv);
         // Stand clear of the lamp's own frame, on the line of sight.
-        eye.xyz *= 1. - .45 / range;
+        eye.xyz *= 1. - .45 * length(world[0].xyz) / range;
         // Beside the ship a halo keeps the size it has on screen, and fades before it fills the view.
         eye.xy += sign(uv) * min(abs(uv) * (.08 + .00022 * range), vec2(${NEAR_HALO} * range));
         haze = exp(-range / 1500.) * mix(.55, 1., smoothstep(20., 160., range)) * mix(.3, 1., smoothstep(3., 22., range));

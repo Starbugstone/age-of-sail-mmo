@@ -2016,6 +2016,7 @@ export async function sail(
   let marked = !(import.meta.env.DEV && shot?.mark);
   if (import.meta.env.DEV && shot?.mark) {
     void plot(shot.mark).then((set) => {
+      // An uncaught error of the page, which every capture tool reports.
       if (!set) throw new Error(`Capture shot refused: ${message}`);
       marked = true;
     });

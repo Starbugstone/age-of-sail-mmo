@@ -7,6 +7,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
+  smooth,
   vectorToHeading,
   type ChartPlace,
   type FrameContext,
@@ -67,6 +68,9 @@ const RISE_SEC = 0.7;
 const SAME_MARK_M = 60;
 /** It glides there this fast. A followed ship is plotted again every 1.5 s. */
 const GLIDE_SEC = 0.9;
+
+/** Height of the plate where the course goes on past its reach. */
+const FAR_PLATE_M = 12;
 
 const MAP_ZERO: Vec2 = { x: 0, z: 0 };
 
@@ -166,13 +170,15 @@ export class WorldWaypoint {
     ocean.setCourse(course);
     const distance = Math.hypot(mark.x - pos.x, mark.z - pos.z);
     if (distance <= course.reachM) {
-      this.buoy.update(ctx, mark, distance, course.strength);
-      this.labelPosition.set(mark.x, this.buoy.top, mark.z);
+      // It grows out of the haze, and the plate comes down to it.
+      const near = smooth((course.reachM - distance) / (0.12 * course.reachM));
+      this.buoy.update(ctx, mark, distance, course.strength * near);
+      this.labelPosition.set(mark.x, FAR_PLATE_M + (this.buoy.top - FAR_PLATE_M) * near, mark.z);
     } else {
       this.buoy.hide();
       const x = pos.x + ((mark.x - pos.x) / distance) * course.reachM,
         z = pos.z + ((mark.z - pos.z) / distance) * course.reachM;
-      this.labelPosition.set(x, 12, z);
+      this.labelPosition.set(x, FAR_PLATE_M, z);
     }
     if (!waypoint) return;
     const range = nauticalDistance(distance);

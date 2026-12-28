@@ -9,7 +9,7 @@ import { createLampHalo } from '@aos/ships';
 import { blank, IRON, OAK, PINE, shapeMesh, turned, weatheredWood, type Shape } from './turned';
 
 /** Top of the staff above the water, before scaling. */
-export const STAFF_M = 5.4;
+const STAFF_M = 5.4;
 const LAMP_M = 4.05;
 const FLY_M = 2.5;
 const HOIST_M = 1.15;
@@ -20,7 +20,7 @@ const RED = [0.62, 0.1, 0.06],
   BRASS = [0.72, 0.5, 0.2];
 
 /** Like the ports it is drawn larger than life, and more so far away, or the waves would hide it. */
-export function buoyScale(distanceM: number): number {
+function buoyScale(distanceM: number): number {
   return clamp(1.15 + 0.0034 * distanceM, 1.25, 4.6);
 }
 
@@ -135,7 +135,7 @@ function pennant() {
 }
 
 /** Every point of the cloth at `phase`. `blow` 0 hangs it down the staff, 1 stands it out straight. */
-export function flyPennant(positions: Float32Array, phase: number, blow: number) {
+function flyPennant(positions: Float32Array, phase: number, blow: number) {
   let o = 0;
   const droop = 0.9 * (1 - blow);
   for (let j = 0; j <= ROWS; j++) {

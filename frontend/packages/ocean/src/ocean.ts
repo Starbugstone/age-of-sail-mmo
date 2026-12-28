@@ -601,7 +601,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         courseShape.y = reachM;
         courseShape.w = ctx.reducedMotion ? 0 : (ctx.timeSec % (courseLook.pulseM / courseLook.pulseMs)) * pulseHz;
         courseLine.z = (mark.x - from.x) / length;
-        courseLine.w = (mark.z - from.z) / length;
+        // On the mark itself any way will do, but it has to be a way: the shader passes over the sea beside it.
+        courseLine.w = length > 0.01 ? (mark.z - from.z) / length : 1;
         courseLine.x = mark.x - courseLine.z * skip;
         courseLine.y = mark.z - courseLine.w * skip;
       }

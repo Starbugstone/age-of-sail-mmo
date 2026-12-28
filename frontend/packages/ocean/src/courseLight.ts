@@ -102,7 +102,7 @@ vec3 courseLight(vec3 color,vec2 p,vec2 dx,vec2 dy,float grain,float lift){
   vec2 toMark=courseLine.xy-p,way=courseLine.zw;
   float ahead=dot(toMark,way),side=abs(dot(toMark,vec2(way.y,-way.x)));
   float ring=clamp(${n(courseLook.ringM[0])}+${n(courseLook.ringM[1])}*courseShape.x,${n(courseLook.ringM[2])},${n(courseLook.ringM[3])});
-  if(side>30.||ahead<-2.*ring||ahead>courseShape.x) return color;
+  if(side>max(30.,2.*ring+6.)||ahead<-2.*ring||ahead>courseShape.x) return color;
   // What one pixel covers along and across the course: edges are never finer than that.
   float along=abs(dot(dx,way))+abs(dot(dy,way)),wide=abs(dot(dx,vec2(way.y,-way.x)))+abs(dot(dy,vec2(way.y,-way.x)));
   float away=max(1.,courseShape.x-ahead);
@@ -112,7 +112,7 @@ vec3 courseLight(vec3 color,vec2 p,vec2 dx,vec2 dy,float grain,float lift){
   // The chevrons.
   float level=floor(max(0.,log2(away/${n(courseLook.nearM)})));
   float spacing=${n(courseLook.spacingM)}*exp2(level);
-  float cell=floor(ahead/spacing+.5),centre=cell*spacing,from=max(1.,courseShape.x-centre);
+  float cell=max(1.,floor(ahead/spacing+.5)),centre=cell*spacing,from=max(1.,courseShape.x-centre);
   float halfWidth=min(${n(courseLook.halfWidthM[2])},${n(courseLook.halfWidthM[0])}+${n(courseLook.halfWidthM[1])}*from);
   float odd=abs(cell-2.*floor(.5*cell+.25));
   float keep=1.-min(odd,1.)*smoothstep(.3,.75,log2(from/${n(courseLook.nearM)})-level);
@@ -138,7 +138,7 @@ vec3 courseLight(vec3 color,vec2 p,vec2 dx,vec2 dy,float grain,float lift){
   vec2 off=(wave-ring*vec2(1.,1.52))/thin;
   off=exp(-off*off);
   float rings=off.x+.45*off.y;
-  rings*=min(1.,.09*ring/thin+.35)*(.62+.76*grain)*(1.-smoothstep(.9*courseShape.y,1.15*courseShape.y,courseShape.x));
+  rings*=min(1.,.09*ring/thin+.35)*(.62+.76*grain)*(1.-smoothstep(.88*courseShape.y,courseShape.y,courseShape.x));
   amount=clamp(max(amount,.85*rings)*courseShape.z,0.,1.);
   core=max(core,.45*rings);
   // Gold leaf by day, lamplight by night. The faces of the chop turn it to and from the light.
