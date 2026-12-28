@@ -563,14 +563,15 @@ final class MovementService
         $this->keeper->evaluator()->horizon($now);
         $nearest = \INF;
 
-        [$row, $voyage, $state, $fleet, $kraken, $now, $settlement, $duel] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town, $look, &$nearest): array {
+        [$row, $voyage, $state, $fleet, $kraken, $now, $settlement, $duel, $visitActive] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town, $look, &$nearest): array {
             $row = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
             $duel = $this->duels->prepare($row, $now, $tuning);
             $row = $this->claim($row, $epoch, $now);
             $originalLease = $row['lease_until_ms'];
-            $visit = $this->towns->advance($row['town_walk'] ?? null, $town, $now);
-            if ($visit !== ($row['town_walk'] ?? null)) {
+            $visit = $this->towns->advance($row['town_walk'] ?? null, $town, $now, $walking);
+            $visitChanged = $visit !== ($row['town_walk'] ?? null);
+            if ($visitChanged) {
                 $row['town_walk'] = $visit;
                 $this->store->walk($row['id'], $visit);
             }
@@ -685,18 +686,24 @@ final class MovementService
                 $this->log->sighted($row, $now);
             }
 
-            return [$row, $voyage, $state, $fleet, $kraken, $now, $prize, $duel];
+            return [$row, $voyage, $state, $fleet, $kraken, $now, $prize, $duel, $visitChanged || $walking];
         });
 
         $contacts = isset($row['town_walk']) ? [] : array_slice($fleet, 0, 10);
+        // A stationary visitor can ignore scheduled traffic for timing only. The roster
+        // still checks both live and away ships, even outside the drawing radius.
+        $visiting = isset($row['town_walk']);
+        if ($visiting) {
+            $nearest = \INF;
+        }
         $roster = $this->roster($row, $now, $tuning, $nearest);
-        // With nobody to draw or to meet, a poll only keeps the ship sailing. Close to
-        // a hunting ground the usual pace notices the ship sailing into it.
+        $busy = $visitActive || ($row['hail_until_ms'] ?? 0) > $now
+            || ($visiting && !$this->moored($row['plan']));
         $hunt = isset($kraken['battle']) || (isset($kraken['window']) && Participant::gap($kraken['window'], $row['plan']->evaluate($now)) > -$tuning->quietRadiusM);
         $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],
-            'nextPollMs' => $kraken['pollMs'] ?? ($hunt || $nearest <= $tuning->quietRadiusM ? $tuning->pollMs : $tuning->quietPollMs),
+            'nextPollMs' => $kraken['pollMs'] ?? ($busy || $hunt || $nearest <= $tuning->quietRadiusM ? $tuning->pollMs : $tuning->quietPollMs),
             'plan' => $row['plan']->toArray(),
             'wind' => $this->windAt($row, $now),
             'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => array_column(array_slice($fleet, 0, 10), 'plan')],
@@ -739,6 +746,20 @@ final class MovementService
         $report = $this->voyageAnswer($voyage, $row['plan'], $now, $state);
 
         return null === $report ? $answer : $answer + ['voyage' => $report];
+    }
+
+    private function moored(Plan $plan): bool
+    {
+        if (0.0 !== $plan->start->v || $plan->intent->rowing || 'furled' !== $plan->intent->sails) {
+            return false;
+        }
+        foreach ($plan->legs as $leg) {
+            if (0.0 !== $leg->vt || 0.0 !== $leg->w) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function reputation(int $userId): int

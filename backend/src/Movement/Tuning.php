@@ -43,7 +43,7 @@ final class Tuning
         public readonly float $stopRadiusM = 5.0,
         public readonly float $stopSpeedMs = 0.05,
         public readonly float $sailChangeSec = 5.0,
-        /** Poll interval while nothing afloat is within quietRadiusM. */
+        /** Poll interval while nothing afloat is within quietRadiusM, or only scheduled traffic is near a still ship at her berth. */
         public readonly int $quietPollMs = 6000,
         public readonly float $quietRadiusM = 5000.0,
     ) {

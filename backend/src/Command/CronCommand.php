@@ -10,7 +10,6 @@ use App\Guest\GuestSession;
 use App\Kraken\Orders;
 use App\Market\MarketBook;
 use App\Market\MarketHistory;
-use App\Market\MarketIndex;
 use App\Market\MarketMoves;
 use App\Movement\MovementStore;
 use App\Presence\PresenceService;
@@ -33,8 +32,6 @@ use Symfony\Component\Lock\LockFactory;
  * Expired presence never needs this to be correct: every read filters on the lease. Guest ships
  * nobody can come back to (all of them while guest play is closed) are deleted: guests keep nothing.
  * The weather refresh runs at most every five minutes and is bounded by its own time budget.
- * The market index and the trade-lead destinations are built once per half-hour tick from one
- * survey (one read of port_stock) and cached.
  * Market moves older than MarketMoves::KEEP_DAYS are deleted in bounded batches. Regional market
  * events that started in the last day get their feed entry, once each (MarketMoves::recordEvents).
  * The market history writes one sample per tick: only lines whose public price moved or that traded.
@@ -56,7 +53,6 @@ final class CronCommand
         private readonly int $weatherRetentionDays,
         private readonly MovementStore $movement,
         private readonly GameSettings $guestPlay,
-        private readonly MarketIndex $markets,
         private readonly MarketBook $book,
         private readonly MarketMoves $moves,
         private readonly MarketHistory $history,
@@ -95,8 +91,6 @@ final class CronCommand
             $io->writeln(\sprintf('%s UTC: deleted %s.', $now->format('Y-m-d H:i:s'), json_encode($counts, \JSON_THROW_ON_ERROR)));
             $io->writeln('Weather: '.$this->weather->refresh()->summary().'.');
             $io->writeln(\sprintf('Market events: %d new.', $this->moves->recordEvents($now)));
-            // Build this half-hour's map-wide price index and trade-lead destinations (one survey) so no player request has to.
-            $io->writeln(\sprintf('Market index: %d goods.', \count($this->markets->snapshot()['goods'])));
             $sample = $this->history->record();
             $io->writeln(null === $sample ? 'Market history: this tick is already recorded.' : \sprintf(
                 'Market history: tick %d, %d lines sampled, %d rows written, %d pruned in %d ms.',

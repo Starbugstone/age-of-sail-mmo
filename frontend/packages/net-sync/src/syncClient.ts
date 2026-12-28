@@ -235,6 +235,8 @@ export class SyncClient {
   private hidden = false;
   private nextPollMs: number;
   private pollBaseMs = 0;
+  /** How many polls still follow the ordinary pace instead of the quiet one: a visit changed, the ship left her berth or an answer was lost. */
+  private stirred = 0;
   private failures = 0;
   private retryAtMs = Number.NEGATIVE_INFINITY;
   /** Set by `wake` while a request is out: if that one fails, the next follows at once. */
@@ -329,6 +331,7 @@ export class SyncClient {
     this.generation += 1;
     this.finishLeave();
     this.scene = { sceneId, hullId };
+    this.stirred = 0;
     this.needJoin = true;
     this.resumeEpoch = null;
     this.pendingOrder = null;
@@ -416,6 +419,13 @@ export class SyncClient {
   /** The helm order that will be sent next: after a re-join, the one the player last gave. */
   get waitingOrder(): HelmOrder | null {
     return this.pendingOrder;
+  }
+
+  /** End a quiet wait. The next poll goes out as soon as the ordinary pace allows. */
+  stir(polls = 1): void {
+    if (!this.isActive()) return;
+    this.stirred = Math.max(this.stirred, polls);
+    this.pump();
   }
 
   /**
@@ -519,7 +529,8 @@ export class SyncClient {
   }
 
   private pollIntervalMs(): number {
-    return this.hidden ? Math.max(this.nextPollMs, this.tuning.hiddenPollMs) : this.nextPollMs;
+    if (this.hidden) return Math.max(this.nextPollMs, this.tuning.hiddenPollMs);
+    return this.stirred ? Math.min(this.nextPollMs, this.tuning.pollMs) : this.nextPollMs;
   }
 
   /** Send the most urgent request that is due, or set one timer for the next thing to do. */
@@ -546,6 +557,8 @@ export class SyncClient {
     // An overdue poll goes first. On a slow link intents alone could otherwise fill every slot,
     // and the lease, the roster and the plan renewal all ride on the poll.
     if (now >= pollDueAtMs) {
+      this.stirred = Math.max(0, this.stirred - 1);
+      this.pollBaseMs = Number.NEGATIVE_INFINITY; // A lost poll stays due after backoff.
       const town = this.deps.town?.();
       const look = this.deps.look?.() && { look: true };
       const crisis = this.deps.crisis?.();
@@ -867,6 +880,7 @@ export class SyncClient {
     if (this.pendingVoyage === request.voyage) this.pendingVoyage = null;
     this.leaseUntil = answer.leaseUntilMs;
     this.markReachable();
+    this.noteDeparture();
     this.acceptOwnPlan(answer.plan);
     if (answer.plan.wind !== undefined) this.acceptWind(answer.plan.wind);
     // Retain the last accepted course if the next edit fails, but never confirm that edit early.
@@ -878,6 +892,7 @@ export class SyncClient {
     this.retryIntent = null;
     this.leaseUntil = answer.leaseUntilMs;
     this.markReachable();
+    this.noteDeparture();
     this.acceptOwnPlan(answer.plan);
     if (answer.plan.wind !== undefined) this.acceptWind(answer.plan.wind);
     const sent = this.unanswered(request);
@@ -911,6 +926,11 @@ export class SyncClient {
     if (JSON.stringify(voyage) === JSON.stringify(this.voyageReport)) return;
     this.voyageReport = voyage;
     this.voyageListeners.emit(voyage, 'sync');
+  }
+
+  /** An order given at rest may take the ship off her berth, where the server allowed the quiet pace. */
+  private noteDeparture(): void {
+    if (this.ownPlan?.start.v === 0) this.stirred = Math.max(this.stirred, 1);
   }
 
   private setPollInterval(ms: number): void {

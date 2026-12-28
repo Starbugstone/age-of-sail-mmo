@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Market\MarketIndex;
 use App\Market\MarketLeads;
 use App\Market\MarketRules;
 use App\World\WorldMap;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /** GET /api/v1/markets/{port}/leads (docs/api.md#trade-leads, docs/economy.md#trade-leads). */
@@ -120,39 +118,20 @@ final class MarketLeadsApiTest extends WebCase
         self::assertNull($unrecorded[0]['profit']);
     }
 
-    public function testOneSurveyServesTheIndexAndTheLeadsForTheWholeTick(): void
+    public function testLeadsNeverSurveyUnknownMarketsAcrossTicks(): void
     {
-        static::mockTime('2026-12-13 12:00:00 UTC');
-        /** @var DebugDataHolder $holder */
-        $holder = self::getContainer()->get('doctrine.debug_data_holder');
-        $index = static::getContainer()->get(MarketIndex::class);
-        $holder->reset();
-        $destinations = $index->destinations();
-        $index->snapshot();
-        self::assertSame(1, $this->surveys($holder), 'Either cache missing surveys once and fills both.');
-        $holder->reset();
-        $index->forget();
-        $index->snapshot();
-        self::assertSame($destinations, $index->destinations());
-        self::assertSame(1, $this->surveys($holder), 'An admin edit drops both; one survey refills them.');
-        // Every listed line on the map, by good.
-        self::assertSame(6923, array_sum(array_map(\count(...), $destinations['goods'])));
-        // The next tick surveys once more and replaces both entries: one key per kind, not per tick.
-        static::mockTime('2026-12-13 12:30:00 UTC');
-        $holder->reset();
-        self::assertSame($destinations['tick'] + 1, $index->destinations()['tick']);
-        self::assertSame($destinations['tick'] + 1, $index->snapshot()['tick']);
-        self::assertSame(1, $this->surveys($holder), 'A new tick surveys once for both kinds.');
-        // Ticks later the cache still holds one entry per kind (and the admin edit generation).
-        static::mockTime('2026-12-13 13:30:00 UTC');
-        $index->snapshot();
-        static::mockTime('2026-12-13 14:00:00 UTC');
-        self::assertSame($destinations['tick'] + 4, $index->destinations()['tick']);
-        $pool = static::getContainer()->get('cache.app');
-        self::assertInstanceOf(ArrayAdapter::class, $pool);
-        $keys = array_values(array_filter(array_keys($pool->getValues()), static fn (int|string $k): bool => str_starts_with((string) $k, 'market_')));
-        sort($keys);
-        self::assertSame(['market_generation', 'market_index', 'market_leads'], $keys);
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Blank charts'));
+        for ($i = 0; $i < 2; ++$i) {
+            $leads = $this->leads();
+            self::assertSame([], array_filter($leads['buy']));
+            /** @var DebugDataHolder $holder */
+            $holder = static::getContainer()->get('doctrine.debug_data_holder');
+            $sql = array_column(array_values($holder->getData())[0], 'sql');
+            self::assertStringContainsString('market_book', implode("\n", $sql));
+            self::assertStringNotContainsString('FROM port_stock', implode("\n", $sql));
+            $clock->sleep(1800);
+        }
     }
 
     public function testErrors(): void
@@ -167,18 +146,5 @@ final class MarketLeadsApiTest extends WebCase
         $this->client->request('GET', self::LEADS, server: ['HTTP_X_MAESTRALE_CAPTAIN' => '999999']);
         self::assertResponseStatusCodeSame(409);
         self::assertSame('captain_unknown', $this->errorCode());
-    }
-
-    /** Full reads of port_stock: one per survey. */
-    private function surveys(DebugDataHolder $holder): int
-    {
-        $n = 0;
-        foreach ($holder->getData() as $queries) {
-            foreach ($queries as $query) {
-                $n += str_starts_with((string) $query['sql'], 'SELECT settlement_id, commodity_id, units, tick') ? 1 : 0;
-            }
-        }
-
-        return $n;
     }
 }

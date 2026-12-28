@@ -139,6 +139,42 @@ final class GuestSeaTest extends WebCase
         self::assertSame($track->end, $this->json()['plan']['end']);
     }
 
+    public function testOnlyAStillVisitIgnoresMerchantTraffic(): void
+    {
+        $ship = $this->joinAs($this->startGuest());
+        $sync = '/api/v1/movement/sync';
+        $aboard = ['epoch' => $ship['epoch']];
+        $ashore = $aboard + ['town' => ['port' => 'gn-3164603', 'path' => [], 'heading' => 0, 'look' => ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Juniper', 'sash' => 'Gold', 'hat' => true, 'beard' => false, 'queue' => true]]];
+        $this->postJson($sync, $aboard);
+        self::assertNotEmpty($this->json()['sea']['merchants']);
+        self::assertSame(3000, $this->json()['nextPollMs']);
+        $this->postJson('/api/v1/movement/dock/gn-3164603', $aboard);
+        $this->postJson($sync, $ashore);
+        $ashore['town']['path'] = [['x' => 0, 'z' => -3.6]];
+        for ($i = 0; $i < 4; ++$i) {
+            $this->clock->sleep(6);
+            $this->postJson($sync, $ashore);
+            self::assertSame(6000, $this->json()['nextPollMs']);
+            self::assertNotEmpty($this->json()['sea']['merchants']);
+        }
+        self::assertGreaterThan($ship['leaseUntilMs'], $this->json()['leaseUntilMs']);
+        $ashore['town']['path'] = [['x' => 0, 'z' => 1]];
+        $this->postJson($sync, $ashore);
+        self::assertSame(3000, $this->json()['nextPollMs']);
+        // A second step with no time budget has not moved the walker yet.
+        $ashore['town']['path'] = [['x' => 0, 'z' => 2]];
+        $this->postJson($sync, $ashore);
+        self::assertSame(3000, $this->json()['nextPollMs']);
+        $this->postJson($sync, $aboard);
+        self::assertSame(3000, $this->json()['nextPollMs']);
+        $this->postJson($sync, $aboard);
+        self::assertSame(6000, $this->json()['nextPollMs']);
+        $this->postJson('/api/v1/movement/intent', $aboard + ['seq' => 1, 'headingDeg' => 90, 'sails' => 'furled', 'rowing' => false]);
+        self::assertResponseIsSuccessful();
+        $this->postJson($sync, $aboard);
+        self::assertSame(3000, $this->json()['nextPollMs'], 'Turning in place keeps the ordinary interval.');
+    }
+
     public function testOnlyDockedPlayersShareValidatedWalksUntilBoarding(): void
     {
         $one = $this->startGuest();
@@ -159,6 +195,7 @@ final class GuestSeaTest extends WebCase
         self::assertArrayNotHasKey('town', $this->json()['roster'][0]);
         $this->postJson($dock, ['epoch' => $a['epoch']]);
         $this->postJson($sync, $order);
+        self::assertSame(3000, $this->json()['nextPollMs']);
         $other = $this->json()['roster'][0];
         self::assertSame($b['plan']['actorId'], $other['actorId']);
         self::assertSame('Juniper', $other['town']['look']['coat']);
@@ -214,6 +251,13 @@ final class GuestSeaTest extends WebCase
         $this->as($two);
         $this->postJson('/api/v1/movement/sync', ['epoch' => $b['epoch']]);
         self::assertTrue($this->json()['roster'][0]['hailing']);
+        $this->db()->update('movement_actor', ['lease_until_ms' => self::T0], ['id' => $b['plan']['actorId']]);
+        $this->as($one);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => $a['epoch']]);
+        self::assertSame([], $this->json()['roster']);
+        self::assertSame(3000, $this->json()['nextPollMs'], 'A pending hail keeps the ordinary interval after the target leaves.');
+        $this->db()->update('movement_actor', ['lease_until_ms' => $b['leaseUntilMs']], ['id' => $b['plan']['actorId']]);
+        $this->as($two);
         $this->clock->sleep(13);
         $this->postJson('/api/v1/movement/sync', ['epoch' => $b['epoch']]);
         self::assertArrayNotHasKey('hailing', $this->json()['roster'][0]);
