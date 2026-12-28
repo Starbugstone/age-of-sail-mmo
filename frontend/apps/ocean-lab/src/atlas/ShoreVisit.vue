@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { Giver } from './quest/questMark';
+import type { Call } from './story/useStories';
+import { byUrgency, placeMeetings, type Meeting } from '../port/meetings';
 import MarketNotes from './MarketNotes.vue';
 import { portRange } from './portSearch';
 import HarbourLine from './HarbourLine.vue';
@@ -36,6 +39,8 @@ import { maxHull } from './repairs';
 import type { Stage } from './crisis/crisisRules';
 
 const props = defineProps<{
+  stories: readonly Giver[];
+  work?: Giver;
   seaNews: string[];
   bookChange?: string;
   town: Town;
@@ -60,6 +65,8 @@ const props = defineProps<{
   trouble?: Stage;
 }>();
 const emit = defineEmits<{
+  meet: [Call];
+  work: [];
   board: [];
   shown: [];
   bank: [];
@@ -129,6 +136,24 @@ const plan = {
   ...(props.trouble && !props.tour && { trouble: props.trouble }),
   wares: [...new Set([base.market?.good, ...makes, ...staples])].filter(displayed).slice(0, 2),
 };
+const meetings = computed<Meeting[]>((previous) => {
+  if (props.tour || props.market) return [];
+  const givers = byUrgency(props.stories, props.work);
+  // A new clock reading need not rebuild the buttons or project the signs again.
+  if (
+    previous?.length === givers.length &&
+    givers.every((g, i) => {
+      const old = previous[i]!.giver;
+      return old.key === g.key && old.mark === g.mark && old.who === g.who && old.title === g.title;
+    })
+  )
+    return previous;
+  return placeMeetings(base.streets, givers, previous ?? []);
+});
+function meet(giver: Giver) {
+  if (giver.from === 'work') emit('work');
+  else emit('meet', { kind: 'meet', id: giver.id, title: giver.title, line: giver.who, mark: giver.mark });
+}
 const clues = props.online || props.sharedGuest ? [] : tradeClues(props.town).slice(0, 4);
 const talk = computed(() => tavernTalk(props.town, clues, conversation.value.at, conversation.value.visit));
 const localNorth = Math.atan2(
@@ -204,11 +229,12 @@ async function save() {
     <WalkablePort
       v-if="!market"
       :name="town.name"
+      :meetings="meetings"
       :visitors="visitors"
       :owner="town.country"
       :muted="muted"
       :position="position"
-      :blocked="!!panel || !!draft || notesOpen || blocked"
+      :blocked="!!panel || !!draft || notesOpen || !!blocked"
       :reduced-motion="reduced"
       :preview="draft && preview"
       :look="draft ?? look"
@@ -217,6 +243,7 @@ async function save() {
       :quality="quality"
       :environment="env"
       :harbour="{ sun, plan, utcNow, tour, place }"
+      @meet="meet"
       @mute="emit('mute')"
       @standing="emit('shown')"
       @return-aboard="emit('board')"

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import QuestSign from '../atlas/quest/QuestSign.vue';
+import { questWord, type Giver } from '../atlas/quest/questMark';
+import { nearMeeting, sameDestination, type Destination, type Meeting } from './meetings';
+import { quaySigns } from './quaySigns';
 import PortDestinationIcon from './PortDestinationIcon.vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { Engine } from '@babylonjs/core/Engines/engine';
@@ -14,13 +18,14 @@ import { closeVisit, openVisit, prepareShaders } from './visitScene';
 import { projectSigns } from './signs';
 import { createPeople } from './people';
 import { faithOf } from '../atlas/regions';
-import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
+import { berth, stops as destinations, nearbyStop, type PortService } from './paths';
 import { Walk, walkKeys } from './walk';
 import { PortCamera, type CaptainPreview } from './portCamera';
 
 const props = defineProps<{
   harbour?: HarbourSetting;
   visitors?: RosterEntry[];
+  meetings?: readonly Meeting[];
   name: string;
   owner: string;
   torre?: boolean;
@@ -36,6 +41,7 @@ const props = defineProps<{
   environment: EnvironmentState;
 }>();
 const emit = defineEmits<{
+  meet: [Giver];
   mute: [];
   returnAboard: [];
   move: [position: Vec2, heading: number];
@@ -64,8 +70,14 @@ const stops =
   destinations.map((stop) => (props.torre && stop.id === 'chapel' ? { ...stop, label: 'Watchtower' } : stop));
 const district = ref('');
 const walk = new Walk(props.position, streets);
-const near = shallowRef(nearbyStop(walk.p, streets));
-const target = shallowRef<Stop>();
+const meetingLayer = ref<HTMLDivElement>();
+let waiting: ReturnType<typeof quaySigns> | undefined;
+let meetings: readonly Meeting[] = props.meetings ?? [];
+function closest() {
+  return (meetings.length && nearMeeting(walk.p, meetings)) || nearbyStop(walk.p, streets);
+}
+const near = shallowRef<Destination | undefined>(closest());
+const target = shallowRef<Destination>();
 const keys = new AbortController();
 let camera: PortCamera | undefined;
 let captain: Awaited<ReturnType<typeof createCaptain>> | undefined;
@@ -92,8 +104,13 @@ function cancel() {
   save();
 }
 
-function interact(stop: Stop) {
+function interact(stop: Destination) {
   cancel();
+  if (stop.id === 'meeting') {
+    const current = meetings.find((m) => sameDestination(m, stop));
+    if (current && nearMeeting(walk.p, [current])) emit('meet', current.giver);
+    return;
+  }
   if (stop.id !== 'chapel') emit('service', stop.id);
 }
 
@@ -103,11 +120,11 @@ function arrive() {
   if (stop) interact(stop);
 }
 
-function visit(stop: Stop) {
+function visit(stop: Destination) {
   if (props.blocked || editing.value) return;
   message.value = '';
-  if (near.value?.id === stop.id && stop.id !== 'chapel') return interact(stop);
-  if (target.value?.id === stop.id) return arrive();
+  if (sameDestination(near.value, stop) && stop.id !== 'chapel') return interact(stop);
+  if (sameDestination(target.value, stop)) return arrive();
   walk.walkTo(stop, stop);
   target.value = walk.destination;
   tracking = true;
@@ -160,6 +177,8 @@ function pick(event: PointerEvent) {
   const click = !drag.moved && event.button === 0;
   drag = undefined;
   if (!click || props.blocked || editing.value) return;
+  const meeting = waiting?.pick(event.offsetX, event.offsetY);
+  if (meeting) return visit(meeting);
   const point = camera?.pick(event.offsetX, event.offsetY);
   const stop = point && nearbyStop(point, streets);
   if (stop) {
@@ -195,7 +214,7 @@ function frame(elapsed: number) {
   if (!camera) return;
   const dt = Math.min(0.1, elapsed);
   const motionTime = walk.route.length ? elapsed : dt;
-  let arrived: Stop | undefined;
+  let arrived: Destination | undefined;
   if (!props.blocked && !editing.value) {
     const turn = Number(walk.keys.has('KeyR')) - Number(walk.keys.has('KeyQ'));
     if (turn) {
@@ -205,7 +224,7 @@ function frame(elapsed: number) {
     if (walk.keys.size || walk.route.length) camera.hurry();
     const moving = walk.speed > 0;
     arrived = walk.step(motionTime, camera.yaw);
-    near.value = nearbyStop(walk.p, streets);
+    near.value = closest();
     district.value = districtName(walk.p);
     target.value = walk.destination;
     if (tracking && walk.route.length && !props.reducedMotion) {
@@ -225,6 +244,22 @@ function frame(elapsed: number) {
   if (arrived) interact(arrived);
 }
 
+watch(
+  () => props.meetings,
+  (next) => {
+    meetings = next ?? [];
+    // Another tab can turn a decision into a payment while the captain is still walking.
+    const destination = walk.destination;
+    if (
+      destination?.id === 'meeting' &&
+      !meetings.some((m) => sameDestination(m, destination) && m.giver.title === destination.giver.title)
+    )
+      cancel();
+    near.value = closest();
+    waiting?.show(meetings);
+  },
+  { flush: 'post' },
+);
 watch([() => props.blocked, editing], () => {
   cancel();
   if (!props.blocked && !editing.value) canvas.value?.focus();
@@ -307,6 +342,8 @@ onMounted(async () => {
     );
     const visitors = createVisitors(scene, shadows, labels.value!, props.quality, streets);
     const project = projectSigns(scene, surface, signs.value!, stops);
+    waiting = quaySigns(scene, surface, meetingLayer.value!, crowd.waiting);
+    waiting.show(meetings);
     const resize = new ResizeObserver(() => engine.resize());
     resize.observe(surface);
     dispose = () => {
@@ -319,6 +356,8 @@ onMounted(async () => {
     // The captain stands on the quay in its first picture, unless the model is slow to come.
     await Promise.race([arrived, new Promise((resolve) => setTimeout(resolve, patienceMs))]);
     if (signal.aborted) return;
+    // Leave headroom for the log slip on small screens.
+    if (meetings.length && (surface.clientHeight < 800 || surface.clientWidth < 680)) camera.pitch = 0.015;
     if (!props.reducedMotion && !props.position) camera.land(-Math.sign(props.harbour?.plan.jetty ?? 1));
     engine.runRenderLoop(() => {
       if (signal.aborted || (props.blocked && !editing.value)) return;
@@ -332,7 +371,10 @@ onMounted(async () => {
         emit('standing');
       }
       visitors.project();
-      if (!editing.value && !props.blocked) project();
+      if (!editing.value && !props.blocked) {
+        project();
+        if (meetings.length) waiting?.project();
+      }
     });
   } catch (error: unknown) {
     if (signal.aborted) return;
@@ -342,6 +384,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
   keys.abort();
+  waiting?.show([]);
   dispose?.();
 });
 </script>
@@ -376,6 +419,21 @@ onBeforeUnmount(() => {
         :data-label="stop.label"
         @click="visit(stop)"
       ></button>
+    </div>
+    <div v-show="!editing && !blocked" ref="meetingLayer" class="meetings">
+      <button
+        v-for="m in props.meetings"
+        :key="m.giver.key"
+        type="button"
+        hidden
+        data-testid="quay-giver"
+        :data-key="m.giver.key"
+        :aria-label="questWord[m.giver.mark] + ' · ' + m.label + ' · ' + m.giver.title"
+        @click="visit(m)"
+      >
+        <QuestSign :mark="m.giver.mark" />
+        <span class="who">{{ m.label }}</span>
+      </button>
     </div>
     <template v-if="!editing && !blocked">
       <header>
@@ -437,6 +495,19 @@ onBeforeUnmount(() => {
           </template>
         </p>
         <nav aria-label="Walk to a destination">
+          <div v-if="props.meetings?.length" class="errands">
+            <button
+              v-for="m in props.meetings"
+              :key="m.giver.key"
+              type="button"
+              :aria-current="sameDestination(near, m) ? 'location' : undefined"
+              :aria-label="questWord[m.giver.mark] + ' · Walk to ' + m.label + ' · ' + m.giver.title"
+              @click="visit(m)"
+            >
+              <QuestSign :mark="m.giver.mark" />
+              <span>{{ m.label }}</span>
+            </button>
+          </div>
           <button
             v-for="stop in stops"
             :key="stop.id"
@@ -730,6 +801,82 @@ kbd {
   }
   footer {
     gap: 0.15em;
+  }
+}
+
+.quay .meetings button {
+  position: absolute;
+  inset: 0 auto auto 0;
+  background: none;
+  border: none;
+  color: #fff3cc;
+  box-shadow: none;
+  padding: 0 0 3px;
+  width: max-content;
+  max-width: 134px;
+  text-align: center;
+}
+.who {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 7px;
+  font: 600 15px/1.1 var(--m-serif);
+  border: 1px solid var(--m-brass);
+  border-radius: 4px;
+  background: #21180ff0;
+  box-shadow: 0 2px 6px #0008;
+}
+.errands {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  max-width: min(52vw, 100vw - 630px);
+  scroll-snap-type: x proximity;
+}
+.quay .errands button {
+  flex: none;
+  width: 140px;
+  scroll-snap-align: start;
+  font-size: 13px;
+  padding: 2px 4px;
+  gap: 3px;
+}
+.errands .quest-mark {
+  font-size: 16px;
+  animation: none;
+}
+.quay .errands button span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+nav {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+@media (min-width: 681px) and (max-width: 1020px), (min-width: 681px) and (max-height: 500px) {
+  .quay nav {
+    flex-wrap: nowrap;
+  }
+  .quay nav button {
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  .errands {
+    min-width: 102px;
+    max-width: 18vw;
+  }
+}
+
+@media (max-height: 500px) {
+  .who {
+    font-size: 13px;
+    max-width: 98px;
+    padding: 2px 4px;
+  }
+  .meetings .quest-mark {
+    font-size: 16px;
   }
 }
 </style>

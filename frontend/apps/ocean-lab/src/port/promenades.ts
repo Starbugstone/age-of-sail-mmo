@@ -5,8 +5,11 @@ export type Promenade = readonly [number, number, number, number];
 
 export function promenades(streets: StreetPlan): Promenade[] {
   const routes: { track: Promenade; length: number; middle: Vec2 }[] = [];
+  // People may arrive on either side of the gangway during a visit. Keep foot traffic clear from the start.
   const clear = (p: Vec2) =>
-    validPortPosition(p, streets) && streets.stops.every((stop) => Math.hypot(p.x - stop.x, p.z - stop.z) > 2.2);
+    (p.z > 1.3 || Math.abs(p.x) > 4) &&
+    validPortPosition(p, streets) &&
+    streets.stops.every((stop) => Math.hypot(p.x - stop.x, p.z - stop.z) > 2.2);
   function scan(horizontal: boolean, at: number) {
     const point = (n: number) => (horizontal ? { x: n, z: at } : { x: at, z: n });
     const limit = horizontal ? 30 : 25;

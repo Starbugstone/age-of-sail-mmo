@@ -1,6 +1,7 @@
 import streets from '@shared/data/captain/streets.json';
 import { angleDelta, type Vec2 } from '@aos/contracts';
-import { berth, manualStep, nearbyStop, validPortPosition, walkRoute, type Stop, type StreetPlan } from './paths';
+import { berth, manualStep, nearbyStop, validPortPosition, walkRoute, type StreetPlan } from './paths';
+import { nearMeeting, type Destination } from './meetings';
 
 const left = ['ArrowLeft', 'KeyA'],
   right = ['ArrowRight', 'KeyD'],
@@ -15,7 +16,7 @@ export class Walk {
   p: Vec2;
   heading = 0;
   route: Vec2[] = [];
-  destination?: Stop;
+  destination?: Destination;
   speed = 0;
   turning = 0;
   private velocity = 0;
@@ -37,18 +38,23 @@ export class Walk {
     this.keys.clear();
   }
 
-  walkTo(p: Vec2, stop?: Stop) {
+  walkTo(p: Vec2, stop?: Destination) {
     this.cancel();
     this.route = walkRoute(this.p, { x: p.x, z: p.z }, this.streets);
     if (this.route.length) this.destination = stop;
   }
 
   /** Be there now: the captain has seen the walk before. */
-  arrive(): Stop | undefined {
+  arrive(): Destination | undefined {
     const stop = this.destination;
     const end = this.route.at(-1);
     this.cancel();
     if (end) this.p = end;
+    return this.reached(stop);
+  }
+
+  private reached(stop?: Destination) {
+    if (stop?.id === 'meeting') return nearMeeting(this.p, [stop]);
     return stop && nearbyStop(this.p, this.streets)?.id === stop.id ? stop : undefined;
   }
 
@@ -58,7 +64,9 @@ export class Walk {
     // Turn towards the attendant during the last braking step. The feet still
     // travel along the short remaining stretch of clear street to the counter.
     const stop = timeToStop <= 0.32 && this.destination?.id !== 'board' ? this.destination : undefined;
-    const aim = stop ? (stop.id === 'chapel' ? 0 : 1.04) : Math.atan2(x, z);
+    let aim = Math.atan2(x, z);
+    if (stop?.id === 'meeting') aim = Math.atan2(stop.at.x - stop.x, stop.at.z - stop.z);
+    else if (stop) aim = stop.id === 'chapel' ? 0 : 1.04;
     const turn = angleDelta(this.heading, aim);
     const fraction = stop ? Math.min(1, (1.5 * dt) / timeToStop) : 1 - Math.exp(-dt * 16);
     const change = Math.sign(turn) * Math.min(Math.abs(turn) * fraction, 11 * dt);
@@ -70,7 +78,7 @@ export class Walk {
     return facing * (0.5 * (from + this.velocity) * ramp + target * (dt - ramp));
   }
 
-  step(dt: number, yaw: number): Stop | undefined {
+  step(dt: number, yaw: number): Destination | undefined {
     if (dt <= 0) return;
     const held = (keys: string[]) => Number(keys.some((key) => this.keys.has(key)));
     const f = held(up) - held(down),
@@ -78,7 +86,7 @@ export class Walk {
     const length = Math.hypot(f, r);
     const heading = this.heading;
     let travelled = 0;
-    let arrived: Stop | undefined;
+    let arrived: Destination | undefined;
     if (length) {
       this.route = [];
       this.destination = undefined;
@@ -119,6 +127,6 @@ export class Walk {
     }
     this.speed = travelled / dt;
     this.turning = Math.max(-1, Math.min(1, (this.heading - heading) / (dt * 5)));
-    return arrived && nearbyStop(this.p, this.streets)?.id === arrived.id ? arrived : undefined;
+    return this.reached(arrived);
   }
 }

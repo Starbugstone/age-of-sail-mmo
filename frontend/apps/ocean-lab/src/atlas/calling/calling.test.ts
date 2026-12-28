@@ -38,7 +38,7 @@ import {
 } from './callingRules';
 import { bring, idle, outcome, terms } from './callingTerms';
 import type { CallingOrder } from './soloOrders';
-import { taleOf } from './tales';
+import { patronById, taleOf } from './tales';
 import { useCallings } from './useCallings';
 
 const noon = Date.parse('2026-12-24T12:00Z');
@@ -251,10 +251,12 @@ describe('the page', () => {
     const store = memoryStore();
     let page = open(false, store);
     expect(page.quayAtHelm.value?.kind).toBe('board');
+    expect(page.giver.value).toMatchObject({ mark: 'offer', id: 'board' });
     await page.fetchCallings();
     const offer = page.board.value!.offers[0]!;
     expect(await page.order({ action: 'take', offer: offer.key })).toBe(true);
     expect(page.task.value.now?.key).toBe(offer.key);
+    expect(page.giver.value).toBeUndefined();
     expect(page.tracked.value?.key).toBe(offer.key);
     expect(await page.order({ action: 'choose', offer: offer.key, end: 0 }), 'before the errand is done').toBe(false);
     expect(page.failure.value).not.toBe('');
@@ -275,6 +277,11 @@ describe('the page', () => {
     expect(turning(page.task.value.now!)).toBe(true);
     await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' }));
     expect(page.quay.value?.kind).toBe('decide');
+    const id = workById.get(offer.work)!.patron;
+    await vi.waitFor(() =>
+      expect(page.giver.value).toMatchObject({ mark: 'return', id, who: patronById.get(id)!.name }),
+    );
+    const key = page.giver.value!.key;
     expect(page.note.value).toBe('A decision to make');
 
     page = open(false, store);
@@ -285,6 +292,7 @@ describe('the page', () => {
     expect(await page.order(finish), 'in another port').toBe(false);
     page.docked.value = last;
     expect(page.quay.value?.kind).toBe('over');
+    expect(page.giver.value).toMatchObject({ key, mark: 'return', id });
     const before = soloTill(store).purse;
     expect(await page.order(finish)).toBe(true);
     expect(await page.order(finish), 'once').toBe(false);
@@ -864,6 +872,8 @@ describe('before the words are there', () => {
       }
       expect(readSoloCalling(store).task.now, id).toMatchObject({ key: offer.key, leg: 1 });
       expect(page.tracked.value, id).toMatchObject({ key: offer.key, leg: 1 });
+      if (legsOf(offer).length === 1)
+        expect(page.giver.value, id).toMatchObject({ mark: 'return', who: 'Commission agent' });
       scope.stop();
       scope = effectScope();
     }

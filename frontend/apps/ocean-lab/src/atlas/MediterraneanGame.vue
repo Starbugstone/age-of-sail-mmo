@@ -424,6 +424,7 @@ const callings = useCallings({
   firstWork: captainLog.firstWork,
   live: seaLive,
 });
+const workCard = ref<InstanceType<typeof WorkCall>>();
 const { quay, quayAtHelm, title: callingTitle, note: workNote } = callings;
 const stories = useStories({
   online: services,
@@ -1177,6 +1178,8 @@ onBeforeUnmount(() => {
     <ShoreVisit
       v-else-if="ashore && game"
       :town="ashore.town"
+      :stories="stories.givers.value"
+      :work="callings.giver.value"
       :book-change="ashore.bookChange"
       :market="ashore.market"
       :sea-news="seaNews"
@@ -1194,6 +1197,8 @@ onBeforeUnmount(() => {
       :blocked="logOpen || !!story || crisisOpen || banking"
       :bank-label="bankLabel"
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
+      @meet="openStory"
+      @work="workCard ? workCard.act() : openLog('Commissions')"
       @shown="townShown?.()"
       @bank="openBank"
       @choose="passBank"
@@ -1218,8 +1223,13 @@ onBeforeUnmount(() => {
             here
             @open="crisisOpen = true"
           />
-          <StoryCall v-if="storyCall && docked && !(compact && logNews.length)" :call="storyCall" @open="openStory" />
-          <WorkCall v-if="quay" :callings="callings" @open="openLog('Commissions')" />
+          <StoryCall
+            v-if="storyCall && docked && !(compact && logNews.length)"
+            quay
+            :call="storyCall"
+            @open="openStory"
+          />
+          <WorkCall v-if="quay" ref="workCard" :callings="callings" @open="openLog('Commissions')" />
         </div>
       </template>
       <template #table>
