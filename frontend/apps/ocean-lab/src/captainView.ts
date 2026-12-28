@@ -8,6 +8,8 @@ const FOV = 1.05;
 /** An upright phone widens the lens until this much of the deck fits across it, radians. */
 const LEAST_ACROSS = 0.75;
 const WIDEST = 1.4;
+/** A very wide screen narrows it again: more than this across would cut into the wheel, radians. */
+const MOST_ACROSS = 1.9;
 /** Close enough to keep the wheel under his hands, far enough for depth out to the coast. */
 const NEAR_M = 0.12;
 /** Almost straight overhead. */
@@ -27,7 +29,8 @@ const TURN_SEC = 0.13;
 
 /** The lens for this shape of screen, radians from top to bottom, before the glass is raised. */
 export function captainLens(aspect: number): number {
-  return clamp(2 * Math.atan(Math.tan(LEAST_ACROSS / 2) / Math.max(0.1, aspect)), FOV, WIDEST);
+  const upright = (across: number) => 2 * Math.atan(Math.tan(across / 2) / Math.max(0.1, aspect));
+  return Math.min(clamp(upright(LEAST_ACROSS), FOV, WIDEST), upright(MOST_ACROSS));
 }
 
 /**

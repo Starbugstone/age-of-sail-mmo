@@ -259,11 +259,17 @@ describe('the view from the captain’s eyes', () => {
   it('never cuts into the wheel, however she heels', () => {
     const { rig, frame, seen, pose, reshape } = aboard();
     rig.captain.toggle();
-    // Its rim from the middle of his head, in ship metres: the hub ahead of him and below, half a grip nearer.
-    // From `helm` in packages/ships/src/wardrobe.json.
-    const rim = 0.46;
-    const [ahead, below] = [0.414 - 0.018 - 0.03, 1.62 - 1.04];
-    for (const aspect of [16 / 9, 844 / 390, 390 / 844])
+    // From the middle of his head to its hub, in ship metres: `helm` in packages/ships/src/wardrobe.json.
+    const [ahead, below] = [0.414, 1.62 - 1.04];
+    // How far out from the hub, and how much nearer to him: a grip on the rim, then the handles of `wheel()`
+    // in assets/blender/crew/gear.py. She turns, so a handle can stand anywhere round the rim.
+    const parts = [
+      [0.49, 0.048],
+      [0.542, 0.025],
+      [0.555, 0.014],
+    ] as const;
+    let nearest = Infinity;
+    for (const aspect of [16 / 9, 844 / 390, 21 / 9, 32 / 9, 390 / 844])
       for (const roll of [-0.25, -0.2, 0, 0.2, 0.25])
         for (const pitch of [-0.08, 0.08])
           for (let yaw = -1.5; yaw <= 1.5; yaw += 0.25)
@@ -272,20 +278,24 @@ describe('the view from the captain’s eyes', () => {
               Object.assign(pose, { roll, pitch });
               Object.assign(rig.captain, { yaw, pitch: look });
               frame();
-              for (let a = 0; a < 2 * Math.PI; a += 0.1) {
-                const point = seen(
-                  helmEye.x + (rim + 0.03) * Math.sin(a),
-                  helmEye.y - below + (rim + 0.03) * Math.cos(a),
-                  helmEye.z + ahead,
-                );
-                if (point.shown) expect(point.depth).toBeGreaterThan(rig.camera.minZ);
-              }
+              for (const [out, nearer] of parts)
+                for (let a = 0; a < 2 * Math.PI; a += 0.1) {
+                  const point = seen(
+                    helmEye.x + out * Math.sin(a),
+                    helmEye.y - below + out * Math.cos(a),
+                    helmEye.z + ahead - nearer,
+                  );
+                  if (point.shown) nearest = Math.min(nearest, point.depth);
+                }
             }
+    expect(nearest).toBeGreaterThan(rig.camera.minZ);
   });
 
-  it('fits more of the deck on an upright phone', () => {
+  it('fits more of the deck on an upright phone and less on a very wide screen', () => {
     expect(captainLens(16 / 9)).toBe(1.05);
     expect(captainLens(390 / 844)).toBeGreaterThan(1.3);
+    expect(captainLens(21 / 9)).toBe(1.05);
+    expect(captainLens(32 / 9)).toBeLessThan(0.8);
     expect(captainLens(0)).toBeLessThan(1.5);
   });
 
