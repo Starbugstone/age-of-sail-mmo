@@ -26,12 +26,16 @@ describe('the helm under the hand', () => {
     expect(sails).toHaveBeenCalledExactlyOnceWith('full');
   });
 
-  it('looks ahead again on C, only at the helm and once a press', () => {
-    press(target, 'KeyC');
-    press(target, 'KeyC', 'keydown', true);
-    expect(act).toHaveBeenCalledExactlyOnceWith('recentre');
+  it.each([
+    ['C', 'recentre'],
+    ['V', 'captainView'],
+  ])('changes the view on %s, only at the helm and once a press', (key, action) => {
+    atHelm = true;
+    press(target, 'Key' + key);
+    press(target, 'Key' + key, 'keydown', true);
+    expect(act).toHaveBeenCalledExactlyOnceWith(action);
     atHelm = false;
-    press(target, 'KeyC');
+    press(target, 'Key' + key);
     expect(act).toHaveBeenCalledOnce();
   });
 });

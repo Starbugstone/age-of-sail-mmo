@@ -1,3 +1,5 @@
+import type { Camera } from '@babylonjs/core/Cameras/camera';
+import { Matrix } from '@babylonjs/core/Maths/math.vector';
 import { expect, it, vi } from 'vitest';
 import type { SeaAudio } from '@aos/audio';
 import { gullsOverNets, wildlifeConditions } from './medWildlife';
@@ -63,11 +65,12 @@ it('follows each flash with one clap', () => {
   const quiet = { count: 0, nearestM: Infinity, x: 0, y: 0, z: 0 };
   const breath = { kind: 'whale', distanceM: Infinity, x: 0, z: 0, id: 0 } as const;
   const sound = createSeaSound({ thunder } as unknown as SeaAudio, { boils: [], companyGulls: quiet, breath });
+  const north = { getViewMatrix: () => Matrix.Identity() } as unknown as Camera;
   const strike = { glow: 0.5, distanceM: 4000, bearing: Math.PI / 2, seed: 7 };
-  sound.lightning({ ...strike, glow: 0 });
-  sound.lightning(strike);
-  sound.lightning(strike);
+  sound.lightning({ ...strike, glow: 0 }, north);
+  sound.lightning(strike, north);
+  sound.lightning(strike, north);
   expect(thunder.mock.calls).toEqual([[4000, 1]]);
-  sound.lightning({ ...strike, seed: 8 });
+  sound.lightning({ ...strike, seed: 8 }, north);
   expect(thunder).toHaveBeenCalledTimes(2);
 });

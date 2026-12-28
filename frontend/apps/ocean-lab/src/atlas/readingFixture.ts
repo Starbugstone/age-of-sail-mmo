@@ -22,6 +22,7 @@ export function reading(overrides: Partial<Reading> = {}): Reading {
     phase: 'day',
     sails: 'furled',
     rowing: false,
+    captainView: false,
     rowingPhase: 'stowed',
     target: null,
     legs: [],

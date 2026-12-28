@@ -162,11 +162,15 @@ export interface ShipDress {
 export interface ShipVisual {
   readonly root: TransformNode;
   readonly spec: ShipVisualSpec;
+  /** The middle of the captain's head at the height of his eyes, in ship metres: x starboard, y up, z ahead. */
+  readonly helmEye: Vec3;
   /** Last pose applied to the hull. Undefined before the first frame. */
   readonly pose?: ShipPose | undefined;
   readonly damageFraction: number;
   /** Render the mounted broadside. Returns true if the fitted meshes changed. */
   setGunPairs(pairs: number): boolean;
+  /** The hull at the detail now drawn, to tell a tap on the ship from one on the sea. */
+  drawnHull(): AbstractMesh | undefined;
   /** Turns the ship out as her captain chose, whole: what is left out is the yard's own. Carvings follow over the next frames. */
   setDress(dress: ShipDress): void;
   inspectCrew(): CrewInspection;
