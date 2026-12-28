@@ -20,6 +20,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * lock order (backend/README.md#lock-order): captain first, then ship items and cargo, then
  * inserts. Writers run inside CaptainCommandRunner's or MarketService's transaction.
  *
+ * @phpstan-type Costs array{hold:array<string,int|null>,entrepot:array<string,int|null>}
  * @phpstan-type CaptainRow array{id: int, user_id: int, name: string|null, home_port: string|null, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, company: CompanyState, calling: CallingRecord, revision: int, created_at: \DateTimeImmutable}
  * @phpstan-type ReceiptRow array{id: int, command: string, request_hash: string, response: array<string, mixed>, revision_after: int}
  */
@@ -147,11 +148,6 @@ final class CaptainStore
         $id = $this->db->fetchOne('SELECT MIN(id) FROM captain WHERE user_id = ?', [$userId]);
 
         return null === $id ? null : (int) $id;
-    }
-
-    public function startingGrant(int $userId, ?int $captainId, int $grant): int
-    {
-        return ($captainId ?? $this->activeId($userId)) === $this->admiral($userId) ? $grant : 0;
     }
 
     public function owns(int $captainId, int $userId): bool
@@ -353,12 +349,17 @@ final class CaptainStore
      */
     public function loadLocked(array $captain, string $name): CaptainState
     {
-        $id = $captain['id'];
-        $name = $captain['name'] ?? $name;
-        $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id FOR UPDATE', [$id]);
-        $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id FOR UPDATE', [$id]);
+        return $this->loadLockedWithCosts($captain, $name)[0];
+    }
 
-        return self::state($captain, $name, $items, $cargo);
+    /**
+     * @param CaptainRow $captain
+     *
+     * @return array{CaptainState,Costs}
+     */
+    public function loadLockedWithCosts(array $captain, string $name): array
+    {
+        return $this->contents($captain, $captain['name'] ?? $name, true);
     }
 
     /** Consistent read of the account's active captain without locks, for bootstrap and views. Never writes. */
@@ -372,21 +373,46 @@ final class CaptainStore
     /** Consistent read of one captain by id without locks. Null before its first commission. */
     public function snapshotOf(int $captainId): ?CaptainState
     {
-        return $this->db->transactional(function () use ($captainId): ?CaptainState {
-            $row = $this->db->fetchAssociative('SELECT c.*, u.display_name FROM captain c JOIN user_account u ON u.id = c.user_id WHERE c.id = ?', [$captainId]);
-            if (false === $row) {
-                return null;
-            }
-            $captain = self::captainRow($row);
-            if (0 === $captain['revision']) {
-                return null;
-            }
-            $id = $captain['id'];
-            $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id', [$id]);
-            $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id', [$id]);
+        return $this->snapshotWithCosts($captainId)[0];
+    }
 
-            return self::state($captain, $captain['name'] ?? (string) $row['display_name'], $items, $cargo);
-        });
+    /** @return array{CaptainState|null,Costs} */
+    public function snapshotWithCosts(?int $captainId): array
+    {
+        if (null === $captainId) {
+            return [null, ['hold' => [], 'entrepot' => []]];
+        }
+
+        return $this->db->isTransactionActive()
+            ? $this->readSnapshot($captainId)
+            : $this->db->transactional(fn (): array => $this->readSnapshot($captainId));
+    }
+
+    /** @return array{CaptainState|null,Costs} */
+    private function readSnapshot(int $captainId): array
+    {
+        $row = $this->db->fetchAssociative('SELECT c.*, u.display_name FROM captain c JOIN user_account u ON u.id = c.user_id WHERE c.id = ?', [$captainId]);
+        if (false === $row || 0 === (int) $row['revision']) {
+            return [null, ['hold' => [], 'entrepot' => []]];
+        }
+        $captain = self::captainRow($row);
+
+        return $this->contents($captain, $captain['name'] ?? (string) $row['display_name'], false);
+    }
+
+    /**
+     * @param CaptainRow $captain
+     *
+     * @return array{CaptainState,Costs}
+     */
+    private function contents(array $captain, string $name, bool $lock): array
+    {
+        $id = $captain['id'];
+        $suffix = $lock ? ' FOR UPDATE' : '';
+        $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id'.$suffix, [$id]);
+        $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units, cost_minor FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id'.$suffix, [$id]);
+
+        return [self::state($captain, $name, $items, $cargo), self::cargoCosts($cargo)];
     }
 
     /** Current revision of the active captain without loading it; null without a commissioned captain. */
@@ -460,8 +486,18 @@ final class CaptainStore
      */
     public function costs(int $captainId, bool $lock = false): array
     {
+        return self::cargoCosts($this->db->fetchAllAssociative('SELECT store, commodity_id, cost_minor FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id'.($lock ? ' FOR UPDATE' : ''), [$captainId]));
+    }
+
+    /**
+     * @param list<array<string,mixed>> $cargo
+     *
+     * @return Costs
+     */
+    private static function cargoCosts(array $cargo): array
+    {
         $costs = ['hold' => [], 'entrepot' => []];
-        foreach ($this->db->fetchAllAssociative('SELECT store, commodity_id, cost_minor FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id'.($lock ? ' FOR UPDATE' : ''), [$captainId]) as $row) {
+        foreach ($cargo as $row) {
             $costs['entrepot' === (string) $row['store'] ? 'entrepot' : 'hold'][(string) $row['commodity_id']] = null === $row['cost_minor'] ? null : (int) $row['cost_minor'];
         }
 

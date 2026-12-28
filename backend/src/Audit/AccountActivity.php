@@ -35,6 +35,7 @@ final class AccountActivity
         AuditType::CAPTAIN_SWITCHED => 'Changed default captain',
         AuditType::MARKET_NAME => 'Changed how market moves name you',
         AuditType::ADMIN_CAPTAIN_LIMIT => 'Captain limit changed by an administrator',
+        AuditType::ADMIN_CAPTAIN_STORES => 'A captain\'s silver or cargo changed by an administrator',
         AuditType::ADMIN_SUSPEND => 'Account suspended by an administrator',
         AuditType::ADMIN_UNSUSPEND => 'Suspension lifted by an administrator',
         AuditType::ADMIN_FORCE_LOGOUT => 'All sessions ended by an administrator',

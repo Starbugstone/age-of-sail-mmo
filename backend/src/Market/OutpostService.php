@@ -63,7 +63,7 @@ final class OutpostService
 
         return $this->captains->connection()->transactional(function () use ($userId, $captainId, $outpost): array {
             $captainId ??= $this->captains->activeId($userId);
-            $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
+            [$captain, $cost] = $this->captains->snapshotWithCosts($captainId);
             $ship = null === $captainId ? null : ($this->movement->findCaptains([$captainId])[$captainId] ?? null);
             $now = $this->nowMs();
             $live = null !== $ship && $ship['scene_id'] === $this->data->seaSceneId() && $ship['lease_until_ms'] > $now
@@ -78,8 +78,8 @@ final class OutpostService
                 'refits' => Refits::names(Refits::of($captain)),
                 ...(null === $captain ? [] : array_filter(['berthKg' => $this->officers->spaceKg($captain->company), 'haggle' => $this->officers->haggleOffshore($captain->company, Refits::gunPairs(Refits::of($captain)))])),
                 'hold' => (object) ($captain->hold ?? []),
-                'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()),
-                'cost' => ['hold' => (object) (null === $captain ? [] : $this->captains->costs($captain->id)['hold'])],
+                'purse' => $captain->purseMinor ?? $this->rules->grant(),
+                'cost' => ['hold' => (object) $cost['hold']],
             ];
         });
     }
@@ -137,7 +137,7 @@ final class OutpostService
         }
         $ship = $this->movement->lock($captain['id']);
         $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
-        $state = $this->captains->loadLocked($captain, $account['name']);
+        [$state, $costs] = $this->captains->loadLockedWithCosts($captain, $account['name']);
         $now = $this->nowMs();
         if (null === $ship || $ship['scene_id'] !== $this->data->seaSceneId() || $ship['lease_until_ms'] <= $now || $ship['epoch'] !== $sale['epoch'] || $ship['hull_id'] !== $state->activeHull) {
             throw new MarketRefusal('helm_required', 'Rejoin the ship before landing provisions.');
@@ -165,7 +165,7 @@ final class OutpostService
             throw new MarketRefusal('price_changed', 'The price moved beyond your limit. Check the new quote.', extra: ['units' => $units, 'total' => $total, 'minTotal' => $this->rules->limit($total, false)]);
         }
         $counterparty = 'outpost:'.$outpost['id'];
-        $cost = CostBasis::share($this->captains->costs($state->id, lock: true)['hold'][$good] ?? null, $aboard, $units);
+        $cost = CostBasis::share($costs['hold'][$good] ?? null, $aboard, $units);
         $effects = new Effects(
             purseDeltaMinor: $total,
             cargoDeltas: ['hold' => [$good => -$units]],
@@ -173,7 +173,7 @@ final class OutpostService
             ledger: [LedgerLine::silver($total, $counterparty), new LedgerLine('hold', $good, -$units, $counterparty)],
         );
         $at = \DateTimeImmutable::createFromFormat('U.v', \sprintf('%d.%03d', intdiv($now, 1000), $now % 1000), new \DateTimeZone('UTC'));
-        $receipt = $this->market->settleProvisions($state, $effects, $key, $at ?: throw new \LogicException('Invalid server time.'));
+        $receipt = $this->market->settleProvisions($state, $effects, $key, $at ?: throw new \LogicException('Invalid server time.'), $costs);
         $this->store->save($outpost['id'], $good, $stock + $units, $now);
         $this->store->observe($userId, $outpost, $now);
 

@@ -247,8 +247,8 @@ final class FactionTest extends WebCase
         }
         $this->client->request('GET', self::API);
         self::assertSame(-40, $this->json()['standing']['reputation']);
-        self::assertSame(2900, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$scout]));
-        self::assertSame(10, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
+        self::assertSame(32900, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$scout]));
+        self::assertSame(11, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->client->request('GET', '/account');
         self::assertSelectorTextContains('section[aria-labelledby="captain-h"]', 'Reported a pirate (+15 reputation)');

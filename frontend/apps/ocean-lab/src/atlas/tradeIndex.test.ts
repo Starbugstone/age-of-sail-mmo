@@ -53,7 +53,7 @@ function quoteVectors() {
   });
   return out;
 }
-/** The map index is pinned at a fixed moment, merchant calls included (MarketIndexTest reads the same instant). */
+/** The map index is pinned at a fixed moment, merchant calls included (MarketHistoryTest reads the same instant). */
 const PARITY_NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const COSTS: [number | null, number, number, number | null][] = [
   [null, 0, 5, 930],

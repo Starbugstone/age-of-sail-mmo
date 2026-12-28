@@ -1,0 +1,24 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}Silver and hold of {{ captain.name }}{% endblock %}
+{% block content %}
+<p><a href="{{ path('admin_user', {id: user.id}) }}">← {{ user.displayName }}</a></p>
+<h1>Silver and hold of {{ captain.name }}</h1>
+<p>The hold carries {{ captain.usedKg|number_format(0, '.', ' ') }} of {{ captain.capacityKg|number_format(0, '.', ' ') }} kg.</p>
+<p class="muted">Saving sets the exact values below. The change is written in the captain’s receipts, the ledger and the event log. Goods added here count as bought for nothing. A game already open shows the new values when the player comes back to its tab, docks or reloads.</p>
+<form method="post" action="{{ path('admin_captain_stores_save', {id: user.id, captain: captain.id}) }}">
+    <input type="hidden" name="revision" value="{{ captain.revision }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('captain-stores-' ~ captain.id ~ '-' ~ captain.revision) }}">
+    <div class="panel market-policy">
+        <h3>Purse</h3>
+        <label>Silver <input type="number" name="purse" value="{{ (captain.purseMinor / 100)|number_format(2, '.', '') }}" min="0" max="10000000000" step="0.01" inputmode="decimal" required></label>
+    </div>
+    <div class="panel market-policy stores">
+        <h3>Hold</h3>
+        {% for good in captain.goods %}
+        <label>{{ good.name }} <span class="hint">{{ good.unitMassKg }} kg each</span>
+            <input type="number" name="hold[{{ good.id }}]" value="{{ good.units }}" min="0" step="1" inputmode="numeric" required></label>
+        {% endfor %}
+    </div>
+    <p><button type="submit">Save silver and hold</button></p>
+</form>
+{% endblock %}

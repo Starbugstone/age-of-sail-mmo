@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HelmOrder, MovementPlan, PlanWind, RosterEntry, VoyageReport } from './protocol';
+import type { HelmOrder, MovementPlan, PlanWind, RosterEntry, TownOrder, VoyageReport } from './protocol';
 import {
   MOVEMENT_PATHS,
   SyncClient,
@@ -156,6 +156,8 @@ class Harness {
   epoch = 0;
   rev = 0;
   commands = 0;
+  town: TownOrder | undefined;
+  speed = 5;
   look = false;
   crisis: string | undefined;
 
@@ -165,6 +167,7 @@ class Harness {
       now: this.timers.now,
       setTimer: this.timers.setTimer,
       clearTimer: this.timers.clearTimer,
+      town: () => this.town,
       look: () => this.look,
       crisis: () => this.crisis,
     };
@@ -187,7 +190,7 @@ class Harness {
   }
 
   plan(rev = this.rev, epoch = this.epoch): MovementPlan {
-    return makePlan({ epoch, rev, t0: T0 });
+    return makePlan({ epoch, rev, t0: T0, start: { v: this.speed } });
   }
 
   /** The server answers a join it has already served: same epoch, current plan. */
@@ -605,6 +608,72 @@ describe('SyncClient: intents', () => {
 });
 
 describe('SyncClient: polls', () => {
+  it('returns a quiet visit to the ordinary pace for walking and for boarding during a poll', async () => {
+    const h = new Harness();
+    await h.joined(6000);
+    h.town = { port: 'venice', path: [{ x: 1, z: 2 }], heading: 0, look: {} };
+    await h.timers.advance(1000);
+    h.client.townChanged();
+    expect(h.timers.nextDelayMs).toBe(pollMs - 1000);
+    await h.timers.advance(pollMs - 1000);
+    expect(h.transport.last.body.town).toEqual(h.town);
+    h.town = undefined;
+    h.client.townChanged();
+    await h.answerSync({ nextPollMs: 6000 });
+    expect(h.timers.nextDelayMs).toBe(pollMs);
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds).toEqual(['join', 'sync', 'sync']);
+    expect(h.transport.last.body).not.toHaveProperty('town');
+    expect(h.transport.maxInFlight).toBe(1);
+    await h.transport.drop();
+    await h.timers.advance(pollMs);
+    await h.answerSync({ nextPollMs: 6000 });
+    expect(h.timers.nextDelayMs).toBe(6000);
+  });
+
+  it('polls at once for a walk that starts late in a quiet wait', async () => {
+    const h = new Harness();
+    await h.joined(6000);
+    await h.timers.advance(pollMs + 500);
+    h.client.townChanged();
+    expect(h.transport.last.kind).toBe('sync');
+  });
+
+  it('never polls a town visit faster than the ordinary pace, however often it changes', async () => {
+    const h = new Harness();
+    await h.joined(6000);
+    let polls = 0;
+    for (let at = 0; at < 60_000; at += 500) {
+      h.client.townChanged();
+      if (h.transport.open.length > 0) {
+        polls += 1;
+        await h.answerSync({ nextPollMs: 6000 });
+      }
+      await h.timers.advance(500);
+      if (h.transport.open.length > 0) {
+        polls += 1;
+        await h.answerSync({ nextPollMs: 6000 });
+      }
+    }
+    expect(polls).toBeLessThanOrEqual(60_000 / pollMs);
+  });
+
+  it('leaves the quiet pace when the ship casts off, not for each order under way', async () => {
+    const h = new Harness();
+    h.speed = 0;
+    await h.joined(6000);
+    h.client.steer({ headingDeg: 90, sails: 'full', rowing: false });
+    expect(h.transport.last.kind).toBe('intent');
+    h.speed = 4;
+    await h.answerIntent();
+    expect(h.timers.nextDelayMs).toBe(pollMs);
+    await h.timers.advance(pollMs);
+    await h.answerSync({ nextPollMs: 6000 });
+    h.client.steer({ headingDeg: 180, sails: 'full', rowing: false });
+    await h.answerIntent();
+    expect(h.timers.nextDelayMs).toBe(6000);
+  });
+
   it('asks for the server’s lookout only on the poll that wants it', async () => {
     const h = new Harness();
     await h.joined(2000);

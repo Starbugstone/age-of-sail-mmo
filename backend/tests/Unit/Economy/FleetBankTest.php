@@ -19,10 +19,10 @@ final class FleetBankTest extends TestCase
         }
     }
 
-    public function testTwoCaptainsAreFreeThenTheCostGrowsAndHolds(): void
+    public function testTwoCaptainsAreFreeThenEveryOneCostsTheSame(): void
     {
         $bank = new FleetBank($this->createStub(Connection::class), \dirname(__DIR__, 4).'/shared/data');
         $costs = array_map($bank->costFor(...), [0, 1, 2, 3, 4, 5, 9]);
-        self::assertSame([0, 0, 50000, 100000, 200000, 350000, 350000], $costs);
+        self::assertSame([0, 0, 50000, 50000, 50000, 50000, 50000], $costs);
     }
 }

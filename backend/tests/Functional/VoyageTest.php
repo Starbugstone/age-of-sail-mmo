@@ -10,6 +10,8 @@ use App\Movement\Actor;
 use App\Movement\Intent;
 use App\Movement\Leg;
 use App\Movement\MovementData;
+use App\Movement\MovementException;
+use App\Movement\MovementService;
 use App\Movement\MovementStore;
 use App\Movement\MovementWind;
 use App\Movement\Plan;
@@ -596,6 +598,100 @@ final class VoyageTest extends WebCase
         self::assertEqualsWithDelta($atLease->pose->x, self::arr(self::arr($back['plan'])['start'])['x'], 0.001);
     }
 
+    public function testAnAdministratorChangesTheHoldOfAShipThatHasSailedAloneForDays(): void
+    {
+        $user = $this->user('Anne Bonny');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $long = [];
+        for ($i = 0; $i < 28; ++$i) {
+            $long[] = 0 === $i % 2 ? ['x' => 319300.0, 'z' => -55660.0] : self::IONIAN_WAYPOINT;
+        }
+        $this->setVoyage($user, $epoch, $long);
+        self::assertResponseIsSuccessful();
+        $this->leave($user, $epoch);
+        $course = $this->course($user);
+        $left = (int) $this->clock->now()->format('Uv');
+        $this->clock->sleep(20 * 3600);
+        $now = (int) $this->clock->now()->format('Uv');
+        $evaluator = $this->evaluator();
+        $sailed = $evaluator->at($course, VoyageCheckpoint::start($course), $left)->sailedM;
+        $there = $evaluator->at($course, VoyageCheckpoint::start($course), $now, 5000);
+        self::assertTrue($there->complete);
+
+        $this->saveHold($user, 'grain', 1200);
+        self::assertSelectorExists('.notice.success');
+        $voyage = $this->voyageRow($user);
+        self::assertSame(VoyageStore::SAILING, $voyage['status']);
+        self::assertSame(500, $voyage['load_permille']);
+        self::assertSame($now, $voyage['t0_ms']);
+        self::assertSame($there->pose->rounded()->toArray(), $voyage['start_pose']?->rounded()->toArray(), 'She carries on from where she was.');
+        self::assertCount(\count($long) - $there->index, $voyage['waypoints']);
+
+        $back = self::arr($this->join($user)['voyage']);
+        self::assertSame('sailing', $back['status']);
+        self::assertEqualsWithDelta($there->sailedM - $sailed, $back['distanceSailedM'], 1.0, 'The captain reads the whole distance sailed alone.');
+    }
+
+    public function testCatchingUpGoesOnFromWhereTheLastTryEnded(): void
+    {
+        $user = $this->user('Jeanne de Clisson');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $this->setVoyage($user, $epoch, array_merge(...array_fill(0, 14, [['x' => 319300.0, 'z' => -55660.0], self::IONIAN_WAYPOINT])));
+        $this->leave($user, $epoch);
+        $this->clock->sleep(20 * 3600);
+        $captain = (int) $this->db()->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
+        $pilot = static::getContainer()->get(MovementService::class);
+        // Twenty hours are 2,400 steps. No time to spare still gives one round of 720, and changeLoad() adds its own.
+        foreach ([false, false, true] as $there) {
+            $pilot->catchUp($captain, 0);
+            try {
+                $pilot->changeLoad($captain, 500, 0, (int) $this->clock->now()->format('Uv'));
+                self::assertTrue($there);
+            } catch (MovementException $e) {
+                self::assertSame('voyage_behind', $e->errorCode);
+                self::assertFalse($there);
+            }
+        }
+        self::assertSame(500, $this->voyageRow($user)['load_permille']);
+    }
+
+    public function testAnAdministratorsHoldEditDoesNotFreeAShipStoppedAtTheLease(): void
+    {
+        $owner = $this->user('Mary Read');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $order = $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        $lease = self::int($order['leaseUntilMs']);
+        $this->db()->update('movement_voyage', ['last_challenge_ms' => self::T0], ['actor_id' => $this->actorId($owner)]);
+        $this->sync($owner, $epoch);
+        $this->postJson('/api/v1/movement/leave', ['epoch' => $epoch]);
+        self::assertSame('offline_cooldown', $this->errorCode());
+        $course = $this->course($owner);
+        $atLease = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $lease);
+        $this->clock->sleep(1800);
+
+        $this->saveHold($owner, 'grain', 1200);
+        self::assertSelectorExists('.notice.success');
+        self::assertSame(500, (int) $this->db()->fetchOne('SELECT load_permille FROM movement_actor WHERE id = ?', [$this->actorId($owner)]));
+
+        $back = $this->join($owner);
+        self::assertSame('stopped', self::arr($back['voyage'])['status']);
+        self::assertSame($lease, self::arr($back['voyage'])['arrivedAtMs']);
+        self::assertEqualsWithDelta($atLease->pose->x, self::arr(self::arr($back['plan'])['start'])['x'], 0.001);
+    }
+
+    public function testANewLoadUnderALiveLeaseChecksTheDepartureAgain(): void
+    {
+        $owner = $this->user('Sayyida al Hurra');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        self::assertNull($this->voyageRow($owner)['offline_refusal'] ?? null);
+        $this->db()->update('movement_voyage', ['last_challenge_ms' => self::T0], ['actor_id' => $this->actorId($owner)]);
+        $this->saveHold($owner, 'grain', 1200);
+        self::assertSelectorExists('.notice.success');
+        self::assertSame(500, $this->voyageRow($owner)['load_permille']);
+        self::assertSame('offline_cooldown', $this->voyageRow($owner)['offline_refusal'] ?? null);
+    }
+
     public function testOfflineVoyageRefusesHailWithoutChangingEitherShipUntilRejoin(): void
     {
         $owner = $this->user('Anne Bonny');
@@ -615,6 +711,47 @@ final class VoyageTest extends WebCase
         $this->client->loginUser($watcher);
         $this->postJson('/api/v1/movement/hail/'.$target, ['epoch' => $watch]);
         self::assertResponseIsSuccessful();
+    }
+
+    public function testAwaySelectionFiltersBeforeTheLimitAndReadsBoxesFromTheIndex(): void
+    {
+        $owner = $this->user('Away fleet');
+        $this->atSea($owner, ...self::IONIAN);
+        $actor = $this->actorId($owner);
+        $db = $this->db();
+        $db->executeStatement("INSERT INTO user_account (email,display_name,password,roles,created_at)
+            SELECT CONCAT('away',seq,'@example.test'), CONCAT('Away ',seq), 'unused','[]',NOW() FROM seq_1_to_3000");
+        $db->executeStatement("INSERT INTO movement_actor
+            (user_id,scene_id,hull_id,load_permille,epoch,revision,intent_seq,intent,plan,plan_end_ms,lease_until_ms,lease_renewed_ms,updated_at_ms)
+            SELECT u.id,'test:away',hull_id,0,epoch,seq,0,intent,plan,plan_end_ms,? + (seq % 7 = 0),0,0
+            FROM movement_actor a JOIN seq_1_to_3000 JOIN user_account u ON u.email=CONCAT('away',seq,'@example.test') WHERE a.id=?", [self::T0, $actor]);
+        $db->executeStatement("INSERT INTO movement_voyage
+            (actor_id,scene_id,rev,status,waypoints,sails,hull_id,load_permille,t0_ms,plan_epoch,rev_base,rev_step,away_sailed_m,visible_until_ms,min_x,max_x,min_z,max_z,updated_at_ms)
+            SELECT id,scene_id,revision,'idle','[]','furled',hull_id,0,0,epoch,1,0,0,0,0,0,0,0,0
+            FROM movement_actor WHERE scene_id='test:away'");
+        $except = (int) $db->fetchOne("SELECT id FROM movement_actor WHERE scene_id='test:away' AND revision=1");
+        $store = static::getContainer()->get(VoyageStore::class);
+        $holder = $this->debugData();
+        foreach ([[50, 9], [3000, 9], [3000, 3000]] as [$visible, $near]) {
+            $db->executeStatement("UPDATE movement_voyage SET visible_until_ms=? + IF(rev<=?, CEIL(rev/8), 0),
+                min_x=IF(rev<=?, rev%3, 5001), max_x=6000, min_z=-5000, max_z=5000 WHERE scene_id='test:away'", [self::T0, $visible, $near]);
+            $expected = $db->fetchAllAssociative("SELECT v.actor_id, v.rev, u.display_name
+                FROM movement_voyage v JOIN movement_actor a ON a.id=v.actor_id JOIN user_account u ON u.id=a.user_id
+                WHERE v.scene_id='test:away' AND v.visible_until_ms>? AND v.min_x<=5000 AND v.max_x>=-5000 AND v.min_z<=5000 AND v.max_z>=-5000
+                AND a.scene_id=v.scene_id AND a.lease_until_ms<=? AND a.guest_key IS NULL AND v.actor_id<>?
+                ORDER BY v.visible_until_ms DESC, v.min_x DESC, v.max_x DESC, v.min_z DESC, v.max_z DESC, v.actor_id DESC LIMIT 40", [self::T0, self::T0, $except]);
+            $holder->reset();
+            $ships = $store->awayInScene('test:away', self::T0, 0, 0, 5000, 40, $except);
+            self::assertCount(9 === $near ? 7 : 40, $ships);
+            self::assertSame(array_column($expected, 'actor_id'), array_column(array_column($ships, 'voyage'), 'actor_id'));
+            self::assertSame(array_column($expected, 'rev'), array_column(array_column($ships, 'voyage'), 'rev'));
+            self::assertSame(array_column($expected, 'display_name'), array_column($ships, 'name'));
+            $query = array_values($holder->getData())[0][0];
+            $plan = $db->fetchAllAssociative('EXPLAIN '.$query['sql'], array_values($query['params']));
+            self::assertSame('idx_voyage_scene_visible', $plan[0]['key']);
+            self::assertStringContainsString('Using index', $plan[0]['Extra']);
+            self::assertStringNotContainsString('filesort', $plan[0]['Extra']);
+        }
     }
 
     public function testObserversSeeASailingAwayShipWithoutLockingItsRows(): void
@@ -779,6 +916,16 @@ final class VoyageTest extends WebCase
         $this->postVoyage($user, ['epoch' => $epoch, 'commandId' => $commandId, 'waypoints' => $waypoints, 'sails' => 'full']);
 
         return $this->json();
+    }
+
+    /** An administrator sets the units of one good in this captain's hold. */
+    private function saveHold(User $user, string $good, int $units): void
+    {
+        $this->client->loginUser($this->user('Harbour Master', admin: true));
+        $captain = (int) $this->db()->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
+        $page = $this->client->request('GET', '/admin/users/'.$user->getId().'/captains/'.$captain);
+        $this->client->submit($page->selectButton('Save silver and hold')->form(["hold[$good]" => (string) $units]));
+        $this->client->followRedirect();
     }
 
     /** @param array<string, mixed> $body */

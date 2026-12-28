@@ -2181,16 +2181,19 @@ export async function sail(
     },
     clearWater: (x: number, z: number, roomM: number) => inChart(x, z) && world.signedDistance(x, z) <= -roomM,
     visit(port?: string) {
+      const changed = dockedTown !== port;
       dockedTown = port;
       streets = port ? districtFor(port) : undefined;
       confirmed = berth;
       walking = port ? berth : null;
       facing = 0;
       ui.visitors([]);
+      if (changed) session?.townChanged();
     },
     walk(pos: Vec2, heading = 0) {
       walking = pos;
       facing = heading % (Math.PI * 2);
+      if (dockedTown) session?.townChanged();
     },
     moor() {
       cancel();
