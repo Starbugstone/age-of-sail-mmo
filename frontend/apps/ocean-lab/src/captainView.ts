@@ -10,8 +10,8 @@ const LEAST_ACROSS = 0.75;
 const WIDEST = 1.4;
 /** A very wide screen narrows it again: more than this across would cut into the wheel, radians. */
 const MOST_ACROSS = 1.9;
-/** Close enough to keep the wheel under his hands, far enough for depth out to the coast. */
-const NEAR_M = 0.12;
+/** Close enough to keep the wheel whole when she pitches in a storm, far enough for depth out to the coast. */
+const NEAR_M = 0.08;
 /** Almost straight overhead. */
 const HIGHEST = 1.5;
 const GLASS = 4;

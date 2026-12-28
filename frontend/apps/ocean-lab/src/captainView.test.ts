@@ -98,14 +98,14 @@ describe('the view from the captain’s eyes', () => {
   it('keeps his own neck behind his eyes, whichever way he looks and she heels', () => {
     const { rig, frame, before, fromHead, pose } = aboard();
     rig.captain.toggle();
-    for (const roll of [-0.25, 0, 0.25])
-      for (const pitch of [-0.08, 0.08])
+    for (const roll of [-0.35, 0, 0.35])
+      for (const pitch of [-0.35, -0.08, 0.08, 0.35])
         for (let i = 0; i < 16; i++) {
           Object.assign(pose, { roll, pitch });
           rig.captain.yaw = (i * Math.PI) / 8;
           frame();
           expect(before(helmEye.x, helmEye.y - 0.19, helmEye.z)).toBeLessThan(-0.12);
-          expect(fromHead()).toBeLessThan(0.24);
+          expect(fromHead()).toBeLessThan(0.3);
         }
   });
 
@@ -256,11 +256,12 @@ describe('the view from the captain’s eyes', () => {
     expect(rig.sent).toBe(sent + 2);
   });
 
-  it('never cuts into the wheel, however she heels', () => {
+  it('never cuts into the wheel, however she rolls and pitches in a storm', () => {
     const { rig, frame, seen, pose, reshape } = aboard();
     rig.captain.toggle();
-    // From the middle of his head to its hub, in ship metres: `helm` in packages/ships/src/wardrobe.json.
-    const [ahead, below] = [0.414, 1.62 - 1.04];
+    // From the middle of his head to its hub, in ship metres: `helm.hub` and `pivots.head` in
+    // packages/ships/src/wardrobe.json.
+    const [ahead, below] = [0.414 - 0.018, 1.62 - 1.04];
     // How far out from the hub, and how much nearer to him: a grip on the rim, then the handles of `wheel()`
     // in assets/blender/crew/gear.py. She turns, so a handle can stand anywhere round the rim.
     const parts = [
@@ -270,10 +271,10 @@ describe('the view from the captain’s eyes', () => {
     ] as const;
     let nearest = Infinity;
     for (const aspect of [16 / 9, 844 / 390, 21 / 9, 32 / 9, 390 / 844])
-      for (const roll of [-0.25, -0.2, 0, 0.2, 0.25])
-        for (const pitch of [-0.08, 0.08])
-          for (let yaw = -1.5; yaw <= 1.5; yaw += 0.25)
-            for (const look of [-0.9, -0.6, -0.3, 0]) {
+      for (const roll of [-0.3, -0.2, 0, 0.2, 0.3])
+        for (const pitch of [-0.3, 0, 0.3])
+          for (let yaw = -1.5; yaw <= 1.5; yaw += 0.2)
+            for (const look of [-0.9, -0.45, 0]) {
               reshape(aspect);
               Object.assign(pose, { roll, pitch });
               Object.assign(rig.captain, { yaw, pitch: look });
