@@ -5,20 +5,27 @@ import { ports } from '../geography';
 import { landmarks } from '../town';
 import { sketchOf } from './sketchOf';
 import { speciesNames } from './species';
+import type { Reward } from '../quest/rewards';
 import { entryRenown, goalById, honourOf, paths, rankOf, renown, type LogEntry, type LogState } from './logRules';
 
-/** News from the log for the tracker: a goal reached, a new title, or a line of discoveries. */
+/** News for the slip over the sea view: a goal reached, a new title, a line of discoveries, or what a mission brought. */
 export interface Moment {
-  readonly kind: 'goal' | 'title' | 'found' | 'officer' | 'wages' | 'leg' | 'paid' | 'level';
+  readonly kind: 'goal' | 'title' | 'found' | 'officer' | 'wages' | 'leg' | 'paid' | 'thanks';
   readonly title: string;
   readonly detail: string;
   readonly renown: number;
+  /** Which step of a commission is done. */
+  readonly step?: string;
   /** The drawing beside a discovery. */
   readonly sketch?: string;
   /** The officer who speaks. */
   readonly face?: OfficerId;
   /** The patron who pays. */
   readonly patron?: string;
+  /** What a finished mission brought. It waits until it has been seen (quest/rewards.ts). */
+  readonly reward?: Reward;
+  /** The Commissions page keeps it: nothing else in the log does. */
+  readonly keep?: true;
 }
 
 const portNames = new Map(ports.map((p) => [p.town.id, p.town.name]));
@@ -63,14 +70,20 @@ export function entrySketch({ kind, id }: Pick<LogEntry, 'kind' | 'id'>): string
   return pointsOfInterest.find((p) => p.id === id)?.kind ?? 'port';
 }
 
-/** What to tell about entries just written, best news first. `log` already holds them. */
-export function moments(log: LogState, fresh: readonly LogEntry[]): Moment[] {
+/** What to tell about entries just written, best news first. `log` already holds them. `next` is the goal that follows. */
+export function moments(log: LogState, fresh: readonly LogEntry[], next?: string): Moment[] {
   if (!fresh.length) return [];
   const before: LogState = { ...log, entries: new Map(log.entries) };
   for (const e of fresh) before.entries.delete(e.kind + ':' + e.id);
   const news: Moment[] = fresh.flatMap((e) => {
     const goal = e.kind === 'goal' && goalById.get(e.id);
-    return goal ? [{ kind: 'goal', title: goal.title, detail: goal.task, renown: goal.renown } as const] : [];
+    if (!goal) return [];
+    const reward: Reward = {
+      key: ['goal', goal.id, e.at].join(':'),
+      gains: [{ kind: 'renown', what: `+${goal.renown} renown`, where: 'It counts for your rank, in the log.' }],
+      next: next ? 'Next goal: ' + next + '.' : '',
+    };
+    return [{ kind: 'goal', title: goal.title, detail: goal.task, renown: 0, reward } as const];
   });
   const rank = rankOf(renown(log));
   if (rank.index > rankOf(renown(before)).index)
