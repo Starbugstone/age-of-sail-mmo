@@ -16,7 +16,8 @@ import {
   type Moves,
   type StoryState,
 } from './storyRules';
-import { coins, lots, price, signed, span, standing, whither } from './words';
+import { coins } from '../quest/coins';
+import { lots, price, sides, signed, span, standing, whither } from './words';
 
 /**
  * What a choice does, worked out from the rules and never written by hand (docs/stories.md#what-a-page-says).
@@ -31,6 +32,8 @@ export interface Outlook {
   readonly pays: readonly string[];
   /** What it takes only when it goes one way. */
   readonly risks: readonly string[];
+  /** Which side will like it, when it moves the fleet's standing. Empty when it does not. */
+  readonly likes: string;
   /** A promise with a deadline, or the place where the story goes on. */
   readonly later: readonly string[];
   /** It can go more than one way. */
@@ -62,22 +65,17 @@ function leads(then: Then, from?: Vec2) {
   const name = then.place ? 'off ' + sightName(then.place) : then.port && portName(then.port);
   return name ? `The story goes on ${then.place ? '' : 'in '}${name}${range && ', ' + range + ' from here'}.` : '';
 }
-/** What one end takes beside the price. */
-function losses(choice: Choice, end: End, from: number): string[] {
-  const moved = standingAfter(from, weight(choice, end)) - from;
-  return [
-    ...(moved < 0 ? [standing(moved)] : []),
-    ...(end.regard?.tone === 'cold' ? ['A cold greeting here (words only)'] : []),
-  ];
-}
+const COLD = 'A cold greeting here (words only)';
+const movedBy = (choice: Choice, end: End, from: number) => standingAfter(from, weight(choice, end)) - from;
 /** `others`: the stories of the fleet's other captains, which share the limit on standing. `at`: where the ship lies. */
 export function outlook(choice: Choice, state: StoryState, others: Moves = [], at?: Vec2): Outlook {
   const from = standingOf(state, others);
-  const ends = choice.ends.map((end) => losses(choice, end, from));
-  const sure = ends[0]!.filter((text) => ends.every((e) => e.includes(text)));
+  const cold = choice.ends.map(({ regard }) => regard?.tone === 'cold');
+  const sure = cold.every(Boolean);
   return {
-    pays: [...price(choice), ...sure],
-    risks: [...new Set(ends.flat())].filter((text) => !sure.includes(text)),
+    pays: [...price(choice), ...(sure ? [COLD] : [])],
+    risks: !sure && cold.includes(true) ? [COLD] : [],
+    likes: sides(choice.ends.map((end) => movedBy(choice, end, from))),
     later: [...new Set(choice.ends.flatMap((end) => (end.then ? [leads(end.then, at)] : [])))].filter(Boolean),
     unsure: new Set(choice.ends.map(({ share: _, brief: _b, text: _t, ...rest }) => JSON.stringify(rest))).size > 1,
     quietH: choice.pays?.hours ?? 0,
@@ -98,7 +96,7 @@ export function alike(choices: readonly Choice[], state: StoryState, others: Mov
 /** Everything one end brings and takes beside the price, in the words of the log. */
 function came(choice: Choice, end: End, from: number): string[] {
   const { gives, regard, ornament } = end;
-  const moved = standingAfter(from, weight(choice, end)) - from;
+  const moved = movedBy(choice, end, from);
   return [
     ...(gives?.silverMinor ? [signed(1, coins(gives.silverMinor))] : []),
     ...lots(gives?.goods ?? {}).map((goods) => signed(1, goods)),
@@ -111,10 +109,9 @@ function came(choice: Choice, end: End, from: number): string[] {
 /** What breaking a promise costs, from the page that follows it. */
 export function lateness({ missed, late }: Then) {
   if (!missed || !late) return '';
-  const prices = encounterById.get(missed)!.choices.map((c) => {
-    const moved = weight(c, c.ends[0]!);
-    return c.pays?.silverMinor ? coins(c.pays.silverMinor) : -moved + ' fleet standing';
-  });
+  const prices = encounterById
+    .get(missed)!
+    .choices.map((c) => (c.pays?.silverMinor ? coins(c.pays.silverMinor) : 'standing with the Merchants'));
   return `If you are late, ${late}. It then costs you ${prices.join(' or ')}.`;
 }
 
@@ -194,6 +191,10 @@ export function brought(told: Settled, choice: Choice, end: End, port: string, e
     if (units) gains.push(item('goods', units, signed(units, lots({ [id]: units })[0]), 'Your cargo.'));
   if (earned)
     gains.push(item('ornament', 1, ornamentById.get(earned)!.title, 'For your ship: the Ship page of your log.'));
+  else if (end.ornament)
+    gains.push(
+      item('ornament', 1, 'Thanks, and no second gift', `You already have ${ornamentById.get(end.ornament)!.title}.`),
+    );
   if (told.standing)
     gains.push(
       item(
@@ -242,6 +243,7 @@ export function storyMoment(
     kind: 'thanks',
     title: end.brief,
     detail: page.title,
+    ...(id !== 'town-crisis' && { closed: 'What came of your choice' }),
     renown: 0,
     reward: {
       key: storyKey(row),

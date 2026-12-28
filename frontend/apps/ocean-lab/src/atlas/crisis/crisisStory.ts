@@ -3,13 +3,19 @@ import { goods, needed, percent } from './crisisWords';
 
 /** The words of the crisis board. They load with it (docs/town-crises.md#what-a-captain-reads). */
 /** How it came to this, and what it means for the people there. */
-const before: Record<string, readonly [story: string, matters: string]> = {
-  fever: [
-    'A ship brought the fever. The council flew the yellow flag from the harbour tower and wrote to every port. Since then few ships call, and the bakers and the salt-fish sellers live on what is left.',
-    'The sick are fed first. If no food comes, the rest of the town has nothing to put on the table.',
-  ],
+const before: Record<string, { readonly warning: string; readonly since: string; readonly matters: string }> = {
+  fever: {
+    warning:
+      'Two sailors came ashore sick this week. The council flew the yellow flag from the harbour tower and wrote to every port. Few ships will call now, and the bakers have begun to count their flour.',
+    since:
+      'A ship brought the fever. The council flew the yellow flag from the harbour tower and wrote to every port. Since then few ships call, and the bakers and the salt-fish sellers live on what is left.',
+    matters: 'The sick are fed first. If no food comes, the rest of the town has nothing to put on the table.',
+  },
 };
-export const crisisBefore = (page: CrisisPage) => before[page.kind]!;
+export function crisisBefore({ kind, stage }: CrisisPage): readonly [story: string, matters: string] {
+  const { warning, since, matters } = before[kind]!;
+  return [stage === 'warning' ? warning : since, matters];
+}
 
 export interface CrisisText {
   readonly lead: string;
@@ -104,14 +110,14 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
   };
 }
 
-/** What this captain's own fleet did. The gift is named once it is on board, never before. */
+/** What this captain's own fleet did. `pennant`: this town has thanked the captain. The gift is named once it is on board, never before. */
 export function yourPart(page: CrisisPage, pennant: boolean, nowMs: number) {
   if (page.stage === 'warning') return '';
   const missing = thanksUnits - page.yours;
   const units = page.yours ? page.yours + (page.yours === 1 ? ' unit. ' : ' units. ') : 'Nothing yet. ';
   const open = counting(page, nowMs);
   if (!open && !page.yours) return 'Nothing this time.';
-  if (pennant) return units + 'The council thanked you: its saffron pennant is on the Ship page.';
+  if (missing <= 0 && pennant) return units + 'The council thanked you: its saffron pennant is on the Ship page.';
   if (missing <= 0) return units + 'Your fleet has done its part, and the council knows it.';
   if (!open) return units.trim();
   return (

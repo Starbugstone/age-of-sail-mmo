@@ -15,7 +15,7 @@ import {
   reachShort,
   type Reach,
 } from './reach';
-import { huntWords, reachOfStory, selfWords, storyCosts, storyEffects, townWords } from './reachWords';
+import { eachWords, huntWords, reachOfStory, selfWords, storyCosts, storyEffects, townWords } from './reachWords';
 
 /** docs/quest-presence.md#how-far-it-reaches. A mission without a level, or with one its effects do not support, fails here. */
 const levels = Object.keys(reachName);
@@ -45,10 +45,10 @@ describe('how far a mission reaches', () => {
     }
   });
   it('takes the farthest effect of any end', () => {
-    const kinds: Record<string, Reach> = { silver: 'self', prices: 'town', law: 'sea' };
+    const kinds: Record<string, Reach> = { silver: 'self', seats: 'crews', prices: 'town' };
     expect(farthest(kinds, [{ silver: 1 }])).toBe('self');
     expect(farthest(kinds, [{ silver: 1 }, { prices: 5, silver: 2 }])).toBe('town');
-    expect(farthest(kinds, [{ law: true }, { silver: 1 }])).toBe('sea');
+    expect(farthest(kinds, [{ seats: 8 }, { silver: 1 }])).toBe('crews');
   });
   it('is a town for a crisis, which moves its prices, and says so for the voyage it is', () => {
     for (const { id } of crises.kinds) expect(reachOfCrisis(id)).toBe('town');
@@ -56,10 +56,13 @@ describe('how far a mission reaches', () => {
     expect(townWords('Toulon', false)).toContain('for every captain');
     expect(townWords('Toulon', true)).toContain('your solo world only');
   });
-  it('is the whole sea for the Kraken that everybody meets, and personal for a Kraken of one’s own', () => {
-    expect(reachOfHunt(hunt, true)).toBe('sea');
+  it('is shared by the crews who meet the Kraken, and personal for a Kraken of one’s own', () => {
+    expect(reachOfHunt(hunt, true)).toBe('crews');
     expect(reachOfHunt(hunt, false)).toBe('self');
-    expect(huntWords('sea')).not.toBe(huntWords('self'));
+    expect(huntWords('crews')).toContain(`Up to ${hunt.maxParticipants} crews`);
+    expect(huntWords('crews')).toContain(`${hunt.restMs / 60_000} minutes after he is beaten, others may try`);
+    expect(huntWords('crews'), 'he is not beaten for everybody').not.toMatch(/every captain|for all\b/i);
+    expect(huntWords('self')).toContain('alone');
     for (const goal of goals) {
       const kraken = goal.measure === 'kraken';
       expect(reachOfGoal(goal as never, true), goal.id).toBe(kraken ? reachOfHunt(hunt, true) : 'self');
@@ -68,7 +71,8 @@ describe('how far a mission reaches', () => {
   });
   it('is said in words of its own at both lengths', () => {
     for (const names of [reachName, reachShort]) expect(new Set(Object.values(names)).size).toBe(levels.length);
-    expect(selfWords).toMatch(/No town and no other captain/);
+    // The other captains of the same player share the fleet's standing.
+    for (const words of [selfWords, eachWords]) expect(words).toMatch(/No town and no other player is affected/);
   });
   it('is never claimed wider by the words of a personal mission', () => {
     for (const e of encounters) {

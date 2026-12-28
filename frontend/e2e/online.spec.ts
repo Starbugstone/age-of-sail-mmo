@@ -333,7 +333,7 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await openStory();
   await expect(choices.first()).toBeDisabled({ timeout: 30_000 });
   answer();
-  await expect(story.getByRole('alert')).toContainText('Your standing may move by less than this page says.');
+  await expect(story.getByRole('alert')).toContainText('Your standing may not move as this page says.');
   await expect(choices.first()).toBeEnabled();
   await page.unroute('**/api/v1/captain/log?*');
   await story.getByRole('button', { name: 'Decide later' }).click();

@@ -1,3 +1,4 @@
+import hunt from '@shared/data/pve/kraken-online.json';
 import type { Cost, Encounter, End } from '../story/storyData';
 import { farthest, type Reach } from './reach';
 
@@ -28,17 +29,17 @@ export const reachOfStory = ({ choices }: Pick<Encounter, 'choices'>) =>
   ]);
 
 /** Of a story and of a commission. */
-export const selfWords = 'It touches you and the people in it. No town and no other captain is affected.';
+export const selfWords = 'It touches you and the people in it. No town and no other player is affected.';
 /** Of several. */
-export const eachWords = 'Each touches you and the people in it. No town and no other captain is affected.';
-export const goalWords = 'These goals are your own. Where one matters to more people than you, its sign says so.';
+export const eachWords = 'Each touches you and the people in it. No town and no other player is affected.';
+export const goalWords = 'These goals are your own. Where one is shared with other crews, its sign says so.';
 export const townWords = (town: string, solo: boolean) =>
   solo
     ? `Prices and food in ${town} change, in your solo world only.`
     : `Prices and food in ${town} change for every captain.`;
 export const huntWords = (reach: Reach) =>
-  reach === 'sea'
-    ? 'Every captain at sea meets this same Kraken. Crews fight him side by side, and once he is beaten he is beaten for all. Prices on land stay the same.'
+  reach === 'crews'
+    ? `Up to ${hunt.maxParticipants} crews fight him side by side, and only those who are there take part. ${hunt.restMs / 60_000} minutes after he is beaten, others may try. Prices on land stay the same.`
     : 'In your solo world you meet him alone. Prices on land stay the same.';
 /** Why anybody goes after him. */
 export const huntStory =

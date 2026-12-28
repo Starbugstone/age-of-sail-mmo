@@ -30,18 +30,22 @@ describe('what a page says before a choice', () => {
     expect(outlook(pick('fever-quay', 'land'), emptyStory())).toEqual({
       pays: ['40 grain'],
       risks: [],
+      likes: 'It will please Merchants and annoy Pirates.',
       later: [],
       unsure: false,
       quietH: 0,
     });
-    expect(outlook(pick('swimmer', 'hide'), emptyStory()).pays).toEqual(['Fleet standing −4, towards Pirates']);
+    expect(outlook(pick('swimmer', 'hide'), emptyStory())).toMatchObject({
+      pays: [],
+      likes: 'It will please Pirates and annoy Merchants.',
+    });
     expect(outlook(pick('wreck-owner', 'keep'), emptyStory()).pays).toEqual(['A cold greeting here (words only)']);
   });
   it('says that a result is uncertain, and what it takes when it goes badly', () => {
     const wreck = outlook(pick('wreck-shallows', 'salvage'), emptyStory());
     expect(wreck).toMatchObject({ pays: [], risks: [], unsure: true, quietH: 2 });
     const list = outlook(pick('house-again', 'false'), emptyStory());
-    expect(list).toMatchObject({ pays: [], risks: ['Fleet standing −3, towards Pirates'], unsure: true });
+    expect(list).toMatchObject({ pays: [], likes: 'It may please Pirates and annoy Merchants.', unsure: true });
     expect(outlook(pick('drifting-boat', 'aboard'), emptyStory()).unsure).toBe(false);
     // Two ways to tell the same end are no risk.
     expect(outlook(pick('chess-by-sea', 'play'), emptyStory()).unsure).toBe(true);
@@ -52,9 +56,9 @@ describe('what a page says before a choice', () => {
     expect(later[0]).toMatch(/^Bring 40 grain to Sfax\. Within 6 real days\. It is .+ from here\. If you are late, /);
     expect(outlook(pick('strange-net', 'buy'), emptyStory()).later).toEqual(['The story goes on in Naples.']);
   });
-  it('counts the choices of the other captains towards the limit of a loss, before a choice and in the log', () => {
-    const low = [[NOW - HOUR, -13]] as const;
-    expect(outlook(pick('swimmer', 'hide'), emptyStory(), low).pays).toEqual(['Fleet standing −2, towards Pirates']);
+  it('counts the choices of the other captains towards the limit, before a choice and in the log', () => {
+    const low = [[NOW - HOUR, -15]] as const;
+    expect(outlook(pick('swimmer', 'hide'), emptyStory(), low).likes, 'it moves no farther').toBe('');
     const state = at({ done: [did('fever-quay', 'land')] });
     const others = [[NOW - HOUR, 14]] as const;
     expect(deeds(state, others)[0]!.came).toContain('Fleet standing +1, ');
@@ -63,23 +67,25 @@ describe('what a page says before a choice', () => {
     expect(deeds(state, same)[0]!.came, 'the same millisecond: fewer points first').toContain('Fleet standing +6, ');
     // What came on top of the limit is not kept for later.
     const above = [...others, [NOW - 1, 14]] as const;
-    expect(outlook(pick('swimmer', 'hide'), emptyStory(), above).pays).toEqual(['Fleet standing −4, towards Pirates']);
+    expect(outlook(pick('swimmer', 'hide'), emptyStory(), above).likes).toContain('Pirates');
   });
-  it('hides no loss: every cost, cold greeting, lost standing and deadline is said beforehand', () => {
+  it('hides no cost: every price, cold greeting, move of standing and deadline is said beforehand', () => {
     for (const e of encounters)
       for (const c of e.choices) {
-        const { pays, risks, later, unsure } = outlook(c, emptyStory());
+        const { pays, risks, later, likes, unsure } = outlook(c, emptyStory());
         const all = [...pays, ...risks, ...later].join(' ');
         const where = e.id + ':' + c.id;
         if (c.pays?.silverMinor) expect(all, where).toContain(' silver');
         for (const good of Object.keys(c.pays?.goods ?? {})) expect(all, where).toContain(' ' + goodName(good));
         for (const end of c.ends) {
           if (end.regard?.tone === 'cold') expect(all, where).toContain('A cold greeting');
-          if ((end.standing ?? 0) + (c.pays?.standing ?? 0) < 0) expect(all, where).toMatch(/Fleet standing −\d/);
+          // Either way: a fleet on the Pirates' side loses what the Merchants like.
+          const moved = (end.standing ?? 0) + (c.pays?.standing ?? 0);
+          if (moved) expect(likes, where).toMatch(moved > 0 ? /please Merchants/ : /please Pirates/);
           if (end.then?.missed) expect(all, where).toContain(lateness(end.then));
         }
         if (risks.length) expect(unsure, where).toBe(true);
-        expect(all, where).not.toMatch(/null|undefined|NaN|\+\d/);
+        expect(all + likes, where).not.toMatch(/null|undefined|NaN|\+\d|[Ss]tanding [−\d]/);
       }
   });
   it('says when every choice comes to the same', () => {
@@ -113,7 +119,7 @@ describe('deciding nothing', () => {
   it('says what a broken promise costs', () => {
     const then = pick('fever-flag', 'promise').ends[0]!.then!;
     expect(lateness(then)).toBe(
-      'If you are late, somebody else feeds the town. It then costs you 3 fleet standing or 12 silver.',
+      'If you are late, somebody else feeds the town. It then costs you standing with the Merchants or 12 silver.',
     );
     const state = at({
       done: [did('fever-flag', 'promise')],
@@ -167,8 +173,14 @@ describe('what a page says after a choice', () => {
   });
   it('explains a standing that did not move, and is empty when nothing changed', () => {
     const land = pick('fever-quay', 'land');
-    const list = brought({ silverMinor: 0, standing: 0, goods: { grain: -40 } }, land, land.ends[0]!, sfax);
-    expect(list[1]).toMatchObject({
+    const list = brought(
+      { silverMinor: 0, standing: 0, goods: { grain: -40 } },
+      land,
+      land.ends[0]!,
+      sfax,
+      'pennant-saffron',
+    );
+    expect(list[2]).toMatchObject({
       what: 'Fleet standing unchanged',
       where: `It stays between −100 and 100, and all stories together move it by ${storyRules.standingCap} at most.`,
     });
@@ -186,8 +198,15 @@ describe('what a page says after a choice', () => {
     const told = { choice: 'land', end: 0, silverMinor: 0, standing: 6, goods: { grain: -40 } };
     const state = at({ done: [did('fever-quay', 'land')] });
     const moment = storyMoment('fever-quay', told, state, NOW)!;
+    expect(moment.closed, 'not every choice is a mission accomplished').toBe('What came of your choice');
     expect(moment.reward!.key).toBe('story:fever-quay:' + NOW);
     expect(moment.reward!.gains.map((g) => g.kind)).toEqual(['goods', 'ornament', 'standing', 'regard']);
+    const twice = at({ done: [did('fever-quay', 'land'), did('town-crisis', 'helped')] });
+    const thanks = storyMoment('town-crisis', { ...told, choice: 'helped', standing: 0, goods: {} }, twice, NOW)!;
+    expect(thanks.closed).toBeUndefined();
+    expect(thanks.reward!.gains[0]!.where, 'the pennant was already aboard').toBe(
+      'You already have The saffron of Sfax.',
+    );
     expect(storyMoment('fever-quay', told, emptyStory(), NOW), 'not settled as far as this page knows').toBeUndefined();
   });
 });

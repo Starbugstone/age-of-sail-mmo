@@ -67,9 +67,9 @@ describe('what a captain reads about a crisis', () => {
     expect(yourPart(page('worse', { yours: 0 }), false, 0)).toBe('Nothing this time.');
   });
 
-  it('asks no more of a captain who has been thanked, nor of a fleet that is done', () => {
-    expect(yourPart(page('peak'), true, 0)).toBe(
-      '4 units. The council thanked you: its saffron pennant is on the Ship page.',
+  it('asks no more of a fleet that is done, and thanks nobody for another fever', () => {
+    expect(yourPart(page('peak'), true, 0), 'thanked by this town in an earlier fever').toBe(
+      '4 units. The council writes down every fleet that brings 10 units. 6 to go.',
     );
     expect(yourPart(page('peak', { yours: 12 }), false, 0)).toBe(
       '12 units. Your fleet has done its part, and the council knows it.',
@@ -86,7 +86,9 @@ describe('what a captain reads about a crisis', () => {
   });
 
   it('tells how it came to this and what it means for the town, in few words', () => {
-    for (const words of crisisBefore(page('warning'))) {
+    expect(crisisBefore(page('warning'))[0], 'it is only coming').not.toMatch(/brought the fever/);
+    expect(crisisBefore(page('peak'))[0]).toMatch(/brought the fever/);
+    for (const words of [...crisisBefore(page('warning')), ...crisisBefore(page('peak'))]) {
       expect(words.length).toBeLessThanOrEqual(260);
       for (const s of words.split(/(?<=[.?!:]) /)) expect(s.split(' ').length, s).toBeLessThanOrEqual(19);
     }

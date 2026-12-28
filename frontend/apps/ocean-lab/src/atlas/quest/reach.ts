@@ -6,8 +6,8 @@ import type { Goal } from '../captainLog/logRules';
  * How far the outcome of a mission reaches (docs/quest-presence.md#how-far-it-reaches). Worked out from
  * what the rules let it change, never written beside a story, so that no page can claim more than happens.
  */
-export type Reach = 'self' | 'town' | 'sea';
-const order: readonly Reach[] = ['self', 'town', 'sea'];
+export type Reach = 'self' | 'crews' | 'town';
+const order: readonly Reach[] = ['self', 'crews', 'town'];
 
 /** Every effect that an end of a commission can have. A new kind does not compile until it is rated here. */
 const workEffects = {
@@ -31,20 +31,20 @@ export function reachOfCrisis(id: string): Reach {
   const kind = crises.kinds.find((k) => k.id === id);
   return kind && (kind.peakValuePercent || kind.betterValuePercent || kind.worseValuePercent) ? 'town' : 'self';
 }
-/** One fight for everybody who sails there. A solo captain has a Kraken of their own. */
+/** One fight for the crews who are there. A solo captain has a Kraken of their own. */
 export const reachOfHunt = (hunt: { readonly maxParticipants: number }, shared: boolean): Reach =>
-  shared && hunt.maxParticipants > 1 ? 'sea' : 'self';
+  shared && hunt.maxParticipants > 1 ? 'crews' : 'self';
 /** The log is the captain's own. Only the Kraken of the shared sea is met together. */
 export const reachOfGoal = ({ measure }: Pick<Goal, 'measure'>, shared: boolean): Reach =>
-  shared && measure === 'kraken' ? 'sea' : 'self';
+  shared && measure === 'kraken' ? 'crews' : 'self';
 
 export const reachName = {
   self: 'A personal matter',
+  crews: 'A hunt shared by several crews',
   town: 'A matter for the town',
-  sea: 'An event for the whole sea',
 } as const satisfies Record<Reach, string>;
 /** For a line that has little room. */
-export const reachShort = { self: 'Personal', town: 'One town', sea: 'Whole sea' } as const satisfies Record<
+export const reachShort = { self: 'Personal', crews: 'Several crews', town: 'One town' } as const satisfies Record<
   Reach,
   string
 >;

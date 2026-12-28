@@ -13,11 +13,9 @@ const owned = computed(() => ornamentsOf(props.state));
 const racks = computed(() =>
   slots.map((slot) => {
     const all = ornaments.filter((o) => o.slot === slot.id);
-    return {
-      ...slot,
-      mine: all.filter((o) => owned.value.has(o.id)),
-      rest: all.filter((o) => !owned.value.has(o.id)),
-    };
+    const mine = all.filter((o) => owned.value.has(o.id));
+    // What is missing is counted and not named: a story or a coast tells of it once it is aboard.
+    return { ...slot, mine, all: all.length, missing: all.length - mine.length };
   }),
 );
 const worn = props.stories.worn;
@@ -46,7 +44,7 @@ async function hang(slot: Slot, id?: string) {
     <p v-if="failure" role="alert" class="failure">{{ failure }}</p>
     <section v-for="rack in racks" :key="rack.id" :aria-label="rack.name" :data-slot="rack.id">
       <h4>
-        {{ rack.name }} <small>{{ rack.mine.length }} of {{ rack.mine.length + rack.rest.length }}</small>
+        {{ rack.name }} <small>{{ rack.mine.length }} of {{ rack.all }}</small>
       </h4>
       <ul>
         <li>
@@ -67,10 +65,9 @@ async function hang(slot: Slot, id?: string) {
             <small>{{ o.how }}</small>
           </button>
         </li>
-        <li v-for="o in rack.rest" :key="o.id" class="unseen">
-          <OrnamentPicture :ornament="o" />
-          <strong>{{ o.title }}</strong>
-          <small>Somebody out there has it.</small>
+        <li v-if="rack.missing" class="unseen">
+          <strong>{{ rack.missing }} not yet found</strong>
+          <small>Somebody out there knows more.</small>
         </li>
       </ul>
     </section>
@@ -146,8 +143,9 @@ button[aria-pressed='true']::after {
   text-align: center;
 }
 .unseen {
-  opacity: 0.55;
-  filter: grayscale(0.7);
+  align-content: center;
+  background: #fbf2dc80;
+  text-align: center;
 }
 button:focus-visible {
   outline: 2px solid #14565c;
