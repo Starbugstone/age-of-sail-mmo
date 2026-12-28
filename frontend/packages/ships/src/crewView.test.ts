@@ -70,6 +70,7 @@ const party =
   (time) => ({ sails: 'furled', boarding: { age: time - start, side: 1, beam: 8, defenders: false, ...extra } });
 const scenarios: Record<string, Scenario> = {
   'under sail in a seaway': (t) => ({ roll: 0.2 * Math.sin(t), rudder: Math.sin(0.7 * t) }),
+  'seen from his own eyes': (t) => ({ captainView: true, roll: 0.35 * Math.sin(t), rudder: Math.sin(0.7 * t) }),
   'at rest': () => ({ sails: 'furled' }),
   hauling: () => ({ haulUntilSec: 1e9 }),
   'working the net to starboard': () => ({ netSide: 1 }),
@@ -141,21 +142,43 @@ describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
       play(ship, () => ({ captainView, rudder: 0.6 }), calm ? 1 + frame / 60 : 1, calm, lod);
     steer(false, 0);
     const before = crew.texels.slice();
-    const neck = point(crew, captain, 'neck');
-    expect(gap(point(crew, captain, 'head'), neck)).toBeGreaterThan(0.05);
+    expect(gap(point(crew, captain, 'head'), point(crew, captain, 'neck'))).toBeGreaterThan(0.05);
     steer(true, 1);
-    // The collar hangs on the neck, so that stays. His head goes down into it.
-    expect(gap(point(crew, captain, 'neck'), neck)).toBeLessThan(1e-5);
+    // The collar hangs on the neck, so that keeps its size. His head goes down into it.
+    const neck = point(crew, captain, 'neck');
+    expect(gap(point(crew, captain, 'neck', [0.05, 1.43, -0.004]), neck)).toBeGreaterThan(0.04);
     for (const name of ['head', 'queue'] as const)
       expect(gap(point(crew, captain, name, [0, 1.75, 0.15]), neck)).toBeLessThan(0.01);
     const row = captain * CREW_TEXELS * 4;
     expect(crew.texels.slice(0, row)).toEqual(before.slice(0, row));
     for (const side of ['L', 'R'] as const) {
       const name = `hand${side}` as const;
-      expect(point(crew, captain, name, fistRest(side))).toEqual(solvedPoint(before, row, name, fistRest(side)));
+      const fist = fistRest(side);
+      expect(gap(point(crew, captain, name, fist), solvedPoint(before, row, name, fist))).toBeLessThan(1e-5);
     }
     steer(false, 2);
     expect(crew.texels).toEqual(before);
+  });
+
+  // The player's own ship has a wheel. A tiller man walks with his bar.
+  it.skipIf(spec === coaster)('keeps his neck under his own eyes, and lets him sway for others', () => {
+    const ship = fixture(spec);
+    const { crew } = ship;
+    const captain = crew.hands.length - 1;
+    const { x, z } = crew.helmEye;
+    const furthest = (captainView: boolean) => {
+      let off = 0;
+      for (const roll of [-0.35, -0.18, 0, 0.18, 0.35])
+        for (const rudder of [-1, 0, 0.5, 1])
+          for (const time of [1, 40, 95]) {
+            play(ship, () => ({ captainView, roll, rudder }), time);
+            const neck = point(crew, captain, 'neck');
+            off = Math.max(off, Math.hypot(neck.x - x, neck.z - z));
+          }
+      return off;
+    };
+    expect(furthest(true)).toBeLessThan(0.045);
+    expect(furthest(false)).toBeGreaterThan(0.06);
   });
 
   it.each(Object.keys(scenarios))(

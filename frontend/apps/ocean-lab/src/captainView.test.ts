@@ -12,6 +12,7 @@ afterEach(() => engines.splice(0).forEach((e) => e.dispose()));
 const helmEye = { x: 0, y: 5.4, z: -9.3 };
 
 function aboard(heading = 0.6) {
+  let aspect = 16 / 9;
   const engine = new NullEngine();
   engines.push(engine);
   const scene = new Scene(engine);
@@ -26,38 +27,47 @@ function aboard(heading = 0.6) {
     Quaternion.RotationYawPitchRollToRef(pose.heading, -pose.pitch, -pose.roll, hull.rotationQuaternion!);
     rig.advanceZoom(dt);
     rig.update(dt, pose.x, pose.z, pose.heading, pose.heave);
-    if (rig.captain.wanted) rig.captain.take(hull, helmEye, pose.heading, 16 / 9);
+    if (rig.captain.wanted) rig.captain.take(hull, helmEye, pose.heading, aspect);
     rig.camera.getViewMatrix(true);
   }
   const run = (seconds: number) => {
     for (let i = 0; i < seconds * 60; i++) frame();
   };
   const ahead = () => rig.camera.target.subtract(rig.camera.position).normalize();
-  const eye = (yaw = 0) =>
-    Vector3.TransformCoordinates(
-      new Vector3(helmEye.x + FACE_M * Math.sin(yaw), helmEye.y, helmEye.z + FACE_M * Math.cos(yaw)),
-      hull.getWorldMatrix(),
+  /** A point of the hull in ship metres, seen from the camera: how far before it, level. */
+  const before = (x: number, y: number, z: number) => {
+    const to = Vector3.TransformCoordinates(new Vector3(x, y, z), hull.getWorldMatrix()).subtract(rig.camera.position);
+    const { alpha } = rig.camera;
+    return -to.x * Math.cos(alpha) - to.z * Math.sin(alpha);
+  };
+  const fromHead = () =>
+    Vector3.Distance(
+      rig.camera.position,
+      Vector3.TransformCoordinates(new Vector3(helmEye.x, helmEye.y, helmEye.z), hull.getWorldMatrix()),
     );
   frame();
   return {
     rig,
     pose,
+    reshape: (to: number) => (aspect = to),
     frame,
     run,
     ahead,
-    eye,
+    before,
+    fromHead,
     scroll: (deltaY: number) => wheel({ preventDefault() {}, deltaY, deltaMode: 0 }),
   };
 }
 
 describe('the view from the captain’s eyes', () => {
   it('stands at his eye on the rolling hull and looks level over the bow', () => {
-    const { rig, frame, ahead, eye, pose } = aboard();
+    const { rig, frame, ahead, before, fromHead, pose } = aboard();
     rig.captain.toggle();
     for (const roll of [-0.3, 0, 0.25]) {
       pose.roll = roll;
       frame();
-      expect(Vector3.Distance(rig.camera.position, eye())).toBeLessThan(1e-4);
+      expect(fromHead()).toBeCloseTo(FACE_M, 1);
+      expect(before(helmEye.x, helmEye.y, helmEye.z)).toBeLessThan(-0.13);
       expect(ahead().y).toBeCloseTo(0, 5);
       expect(ahead().x).toBeCloseTo(Math.sin(pose.heading), 5);
       expect(ahead().z).toBeCloseTo(Math.cos(pose.heading), 5);
@@ -67,7 +77,7 @@ describe('the view from the captain’s eyes', () => {
   });
 
   it('turns his head with the ship', () => {
-    const { rig, frame, run, ahead, eye, pose } = aboard();
+    const { rig, frame, run, ahead, pose } = aboard();
     rig.captain.toggle();
     frame();
     rig.orbit(0.5, 0);
@@ -75,8 +85,20 @@ describe('the view from the captain’s eyes', () => {
     pose.heading += 1.1;
     frame();
     expect(Math.atan2(ahead().x, ahead().z)).toBeCloseTo(pose.heading + 0.5, 4);
-    // His eyes go round with his face. His neck stays behind them.
-    expect(Vector3.Distance(rig.camera.position, eye(0.5))).toBeLessThan(1e-3);
+  });
+
+  it('keeps his own neck behind his eyes, whichever way he looks and she heels', () => {
+    const { rig, frame, before, fromHead, pose } = aboard();
+    rig.captain.toggle();
+    for (const roll of [-0.25, 0, 0.25])
+      for (const pitch of [-0.08, 0.08])
+        for (let i = 0; i < 16; i++) {
+          Object.assign(pose, { roll, pitch });
+          rig.captain.yaw = (i * Math.PI) / 8;
+          frame();
+          expect(before(helmEye.x, helmEye.y - 0.19, helmEye.z)).toBeLessThan(-0.12);
+          expect(fromHead()).toBeLessThan(0.24);
+        }
   });
 
   it('looks from the deck at his feet up to the sky, and no further', () => {
@@ -169,6 +191,10 @@ describe('the view from the captain’s eyes', () => {
     rig.orbit(0.4, 0);
     run(0.5);
     expect(rig.captain.yaw).toBeCloseTo(held + 0.4, 9);
+    // Once the picture stands, a tap is a tap again.
+    rig.recentre(pose.heading);
+    run(0.8);
+    expect(rig.grab()).toBe(false);
     rig.reducedMotion = true;
     // Also in the middle of a drag, the next picture is the view ahead.
     rig.orbit(1, 0.5);
@@ -201,6 +227,38 @@ describe('the view from the captain’s eyes', () => {
       run(1);
       expect(rig.captain.yaw > 0.3).toBe(!still);
     }
+  });
+
+  it('looks no further than straight down when a phone is turned upright', () => {
+    const { rig, frame, run, reshape } = aboard();
+    rig.captain.toggle();
+    frame();
+    rig.orbit(0, -9);
+    run(0.5);
+    reshape(390 / 844);
+    frame();
+    expect(Math.PI / 2 - rig.camera.beta - rig.camera.fov / 2).toBeGreaterThan(-Math.PI / 2 - 1e-6);
+  });
+
+  it('drops a flick begun before C or V, and takes the next one', () => {
+    const { rig, frame, run, pose } = aboard();
+    rig.toggleCaptain();
+    frame();
+    rig.orbit(0.3, 0);
+    rig.recentre(pose.heading);
+    rig.fling(2, 0);
+    run(2);
+    expect(rig.captain.yaw).toBeCloseTo(0, 3);
+    rig.orbit(0.3, 0);
+    rig.fling(2, 0);
+    run(1);
+    expect(rig.captain.yaw).toBeGreaterThan(0.6);
+    const outside = rig.orbitOffset;
+    rig.toggleCaptain();
+    frame();
+    rig.fling(2, 0);
+    run(1);
+    expect(rig.orbitOffset).toBe(outside);
   });
 
   it('fits more of the deck on an upright phone', () => {

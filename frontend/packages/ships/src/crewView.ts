@@ -289,7 +289,7 @@ export function createCrew(options: CrewOptions) {
     const party = rig.boarding;
     if (station.job === 'captain') {
       hand.activity = calm ? 'idle' : 'helm';
-      poses.steer(target, station, beat, rig.rudder ?? 0, tiller, party?.rush?.bearingRad);
+      poses.steer(target, station, beat, rig.rudder ?? 0, tiller, captainView, party?.rush?.bearingRad);
       return doing(party?.rush ? 'hail' : 'helm', station);
     }
     if (patrol) {

@@ -896,7 +896,7 @@ export async function sail(
   const ownView = () => !practice && !fight && !encounter?.current?.view && !duel?.active() && ui.lookOut();
   function captainView() {
     if (practice || !ui.lookOut()) return;
-    rig.captain.toggle();
+    rig.toggleCaptain();
     answer();
   }
   let held = false,

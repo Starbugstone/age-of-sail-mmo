@@ -132,12 +132,12 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.sailing.compact .eye-toggle:active {
-  background: var(--m-raised);
-}
 .sailing.compact .eye-toggle[aria-pressed='true'] {
   color: var(--sea-ink);
   background: var(--m-gold);
+}
+.sailing.compact .eye-toggle:active {
+  filter: brightness(0.85);
 }
 .sailing.compact.minimized .helm-toggle {
   inset: auto 12px 10px auto;

@@ -15,6 +15,10 @@ const HIGHEST = 1.5;
 const GLASS = 4;
 /** His eyes stand this far before the middle of his head and turn about it. His own neck stays behind them, also when he leans. */
 export const FACE_M = 0.14;
+/** His neck leans with her masts. He puts his face out by this share of their slope, to keep looking past it. */
+const LEAN_OUT_M = 0.3;
+/** With less than this left of a turn the picture stands still to the eye, radians. */
+const TURNED = 0.02;
 const EASE_SEC = 0.1;
 /** The mast stands straight ahead of the wheel: he looks past it by this much, radians. */
 const PAST_MAST = 0.28;
@@ -69,7 +73,7 @@ export class CaptainView {
   }
 
   grab(): boolean {
-    const running = this.turning || !!(this.yawAxis.velocity || this.pitchAxis.velocity);
+    const running = (this.turning && this.astray > TURNED) || !!(this.yawAxis.velocity || this.pitchAxis.velocity);
     this.yawAxis.velocity = this.pitchAxis.velocity = 0;
     this.turning = false;
     return running;
@@ -91,9 +95,19 @@ export class CaptainView {
     if (Number.isFinite(factor) && factor > 0) this.glassGoal = clamp(this.glassGoal * factor, 1, GLASS);
   }
 
+  /** The picture ends straight below his eyes, however tall the screen: behind that is his own neck. */
+  private get lowest(): number {
+    return (this.lens - Math.PI) / 2;
+  }
+
   /** Ahead past the mast, on the side the boom leaves open. */
   private get clear(): number {
     return Math.sign(this.windRad) * PAST_MAST;
+  }
+
+  /** How far he looks from the view ahead. */
+  private get astray(): number {
+    return Math.abs(this.clear - this.yaw) + Math.abs(this.pitch);
   }
 
   /** Back to the view ahead. */
@@ -114,7 +128,7 @@ export class CaptainView {
       const share = reducedMotion ? 1 : -Math.expm1(-dtSec / TURN_SEC);
       this.yaw += (this.clear - this.yaw) * share;
       this.pitch -= this.pitch * share;
-      this.turning = Math.abs(this.clear - this.yaw) + Math.abs(this.pitch) > 1e-4;
+      this.turning = this.astray > 1e-4;
     }
     this.yawAxis.step(dtSec);
     this.pitchAxis.step(dtSec);
@@ -127,16 +141,23 @@ export class CaptainView {
   take(hull: TransformNode, head: Vec3, headingRad: number, aspect: number): void {
     const { camera } = this;
     this.lent ??= { alpha: camera.alpha, minZ: camera.minZ };
-    const pitch = this.pitch - this.pitchAxis.lead;
+    this.lens = captainLens(aspect);
+    // A phone turned upright sees further down than it did a moment ago.
+    this.pitch = Math.max(this.pitch, this.lowest);
+    const pitch = Math.max(this.pitch - this.pitchAxis.lead, this.lowest);
     const yaw = this.yaw - this.yawAxis.lead;
-    camera.alpha = -Math.PI / 2 - (headingRad + yaw);
+    const bearing = headingRad + yaw;
+    camera.alpha = -Math.PI / 2 - bearing;
     camera.beta = Math.PI / 2 + pitch;
     camera.radius = 1;
     camera.minZ = NEAR_M;
-    this.lens = captainLens(aspect);
     camera.fov = 2 * Math.atan(Math.tan(this.lens / 2) / this.glass);
-    this.eye.set(head.x + FACE_M * Math.sin(yaw), head.y, head.z + FACE_M * Math.cos(yaw));
-    Vector3.TransformCoordinatesToRef(this.eye, hull.computeWorldMatrix(true), camera.target);
+    const world = hull.computeWorldMatrix(true);
+    const { m } = world;
+    const away = -(m[4]! * Math.sin(bearing) + m[6]! * Math.cos(bearing));
+    const face = FACE_M + LEAN_OUT_M * Math.max(0, away);
+    this.eye.set(head.x + face * Math.sin(yaw), head.y, head.z + face * Math.cos(yaw));
+    Vector3.TransformCoordinatesToRef(this.eye, world, camera.target);
     // An orbit camera stands off its target: put the target one metre ahead of the eye.
     camera.target.x -= Math.cos(camera.alpha) * Math.sin(camera.beta);
     camera.target.y -= Math.cos(camera.beta);
@@ -154,8 +175,7 @@ export class CaptainView {
   private turn(yawRad: number, pitchRad: number): void {
     this.yaw += yawRad;
     this.yawAxis.push(yawRad);
-    // The picture ends straight below his eyes, however tall the screen: behind that is his own neck.
-    const pitch = clamp(this.pitch + pitchRad, (this.lens - Math.PI) / 2, HIGHEST);
+    const pitch = clamp(this.pitch + pitchRad, this.lowest, HIGHEST);
     this.pitchAxis.push(pitch - this.pitch);
     this.pitch = pitch;
   }

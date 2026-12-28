@@ -123,7 +123,7 @@ test('a solo captain finds both Kraken on the chart, sails in, fires, reloads an
     await below;
     await route.continue();
   });
-  expect((await inspect(page)).felt.fromHelmM).toBeCloseTo(0.14, 2);
+  expect((await inspect(page)).felt.fromHelmM).toBeCloseTo(0.14, 1);
   const status = page.getByTestId('kraken-status');
   await expect(status).toContainText('Kraken 100%', wait);
   await expect(status).toContainText('Hull 100');

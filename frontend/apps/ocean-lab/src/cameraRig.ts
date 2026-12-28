@@ -137,8 +137,12 @@ export class CameraRig implements Steerable {
     return running;
   }
 
+  /** The hand has moved the view since it was last sent somewhere: only then may a flick run on. */
+  private led = true;
+
   /** A drag of the view, radians. */
   orbit(yawRad: number, tiltRad: number): void {
+    this.led = true;
     if (this.captain.shown) return this.captain.look(yawRad, tiltRad);
     this.swing(yawRad, tiltRad);
   }
@@ -153,7 +157,7 @@ export class CameraRig implements Steerable {
 
   /** The hand let go at this speed, radians per second. */
   fling(yawRadS: number, tiltRadS: number): void {
-    if (this.reducedMotion) return;
+    if (this.reducedMotion || !this.led) return;
     if (this.captain.shown) return this.captain.fling(yawRadS, tiltRadS);
     this.yawAxis.velocity = yawRadS;
     this.tiltAxis.velocity = tiltRadS;
@@ -167,8 +171,15 @@ export class CameraRig implements Steerable {
     this.wheelTarget = clamp(this.wheelTarget + zoom, this.minZoom, 1);
   }
 
+  /** To the captain's own eyes, or back outside. */
+  toggleCaptain(): void {
+    this.led = false;
+    this.captain.toggle();
+  }
+
   /** Bring the view back behind the ship, level. */
   recentre(headingRad: number): void {
+    this.led = false;
     if (this.captain.shown) return this.captain.ahead();
     this.grab();
     this.director.play({ bearing: headingRad - ASTERN_ORBIT, tilt: 0, seconds: 0.9 });

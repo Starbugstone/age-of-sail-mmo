@@ -455,7 +455,7 @@ export function rimAngle(side: number, wheel: number) {
   return side * (Math.PI / 2 - 0.42) + travel * 0.72 * span;
 }
 
-function atHelm(b: Poser, at: DeckStation, rudder: number, tiller: boolean) {
+function atHelm(b: Poser, at: DeckStation, rudder: number, tiller: boolean, firm: boolean) {
   const { p } = b;
   const yaw = (at.yaw * Math.PI) / 180;
   const s = Math.sin(yaw),
@@ -481,9 +481,10 @@ function atHelm(b: Poser, at: DeckStation, rudder: number, tiller: boolean) {
     b.hold(-1, bar(-0.29), axis, v(0, -0.6, 1), v(0.6, -1, -0.3));
   } else {
     const wheel = WHEEL_TRAVEL * rudder;
-    p.hips.x += 0.05 * rudder;
+    const lean = firm ? 0 : rudder;
+    p.hips.x += 0.05 * lean;
     p.hips.z += 0.02;
-    p.back.roll += 0.07 * rudder;
+    p.back.roll += 0.07 * lean;
     p.back.pitch += 0.085;
     for (const side of [-1, 1]) {
       const a = rimAngle(side, wheel);
@@ -500,14 +501,25 @@ function atHelm(b: Poser, at: DeckStation, rudder: number, tiller: boolean) {
   b.torso();
 }
 
-/** The captain steers, watches the luff, the compass and either beam. */
-export function steer(p: Stance, at: DeckStation, beat: Beat, rudder: number, tiller: boolean, bearing?: number) {
+/**
+ * The captain steers, watches the luff, the compass and either beam. Seen from his own eyes, which ride the
+ * deck, he stands as firm as they do: a lean would bring his neck into the picture.
+ */
+export function steer(
+  p: Stance,
+  at: DeckStation,
+  beat: Beat,
+  rudder: number,
+  tiller: boolean,
+  firm: boolean,
+  bearing?: number,
+) {
   const b = poser.take(p, beat).stand(at, 0.15, 0.03);
   const aloft = ramp(0.3, 0.7, drift(beat, 6, 5.2, 0.14));
   if (beat.calm) b.look(0, -0.02);
   else b.look(0.5 * drift(beat, 1, 3.6, 0.12) * (1 - 0.6 * aloft) + 0.18 * rudder, -0.02 - 0.26 * aloft);
-  b.live(0.8).balance(0.8);
-  atHelm(b, at, rudder, tiller);
+  b.live(0.8).balance(firm ? 0 : 0.8);
+  atHelm(b, at, rudder, tiller, firm);
   if (bearing === undefined) return;
   // Hail the watch: look and point at the raider, one hand still steering.
   const side = bearing < 0 ? -1 : 1;
