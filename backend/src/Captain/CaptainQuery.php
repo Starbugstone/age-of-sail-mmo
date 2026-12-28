@@ -45,7 +45,7 @@ final class CaptainQuery
 
         return [
             'hold' => (object) $cargo['hold'],
-            'purse' => $cargo['purse'] ?? $this->store->startingGrant($userId, $captainId, $this->rules->grant()),
+            'purse' => $cargo['purse'] ?? $this->rules->grant(),
             'cost' => ['hold' => (object) $cargo['cost']],
         ];
     }
@@ -208,6 +208,7 @@ final class CaptainQuery
                 'drop' => 'Gave up a commission',
                 default => 'Changed traits',
             },
+            'admin_stores' => 'Purse or hold changed by an administrator',
             'repair' => \sprintf('Repaired hull from %d to %d at %s', (int) $str('hullBefore'), (int) $str('hullAfter'), $port($str('settlementId'))),
             'kraken_ammo' => 'Opened a powder keg and a crate of round shot for the Kraken hunt',
             'duel_ammo' => isset($r['npc']) ? 'Opened a powder keg and a crate of round shot against an NPC crew' : 'Opened a powder keg and a crate of round shot for a practice duel',

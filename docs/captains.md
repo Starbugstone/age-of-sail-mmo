@@ -33,9 +33,9 @@ Choose your captain’s name, appearance and home port when commissioning them.
 - **Appearance** lets you choose a male or female captain. The figure, clothes, skin tone, hair, beard, ponytail and tricorne remain editable under **Customise** on the quay.
 - **Home port**: one of the region's major ports (settlement rank 1, 32 ports today). The captain's ship first joins the sea on that port's harbour approach, bow toward the quay, within reach of its quay market (the chart spawn is Venice's approach in the same way). A test checks that every home port starts in open water.
 
-The new captain becomes the default. The admiral is free and receives the starting purse of 30000 minor coins (300 silver). Every later captain starts with an empty purse and the same starter hull. Existing captains keep their silver.
+The new captain becomes the default. Every captain starts with 30000 minor coins (300 silver) and the same starter hull. Both are handed over at the captain's first trade, so a captain commissioned before 2026-12-28 who has not traded yet receives the silver too. Captains who have traded keep the silver they have.
 
-The page shows the [fleet bank](economy.md#fleet-bank) balance and the cost of the next captain. The first two captains are free, so a new player can sail a fleet from the start. The 3rd costs 500 silver, the 4th 1,000, the 5th 2,000 and every later one 3,500 (`commissionCostMinor`, a list of tuning defaults in minor coins; the last entry repeats). The form sends the displayed fee in soldi as `expectedCost` with its command id. After locking the account and checking for replay, the server compares that figure with the cost for the current number of captains. A stale or missing quote redisplays the form without a debit or a new captain. Deposit at a rank-1 port to cover the cost. The form shows the shortfall if the balance is too low. The bank debit, captain, default selection and receipt commit together. Resubmitting the same form with the same command id returns the same captain and charges once.
+The page shows the [fleet bank](economy.md#fleet-bank) balance and the cost of the next captain. The first two captains are free, so a new player can sail a fleet from the start. Every later one costs 500 silver (`commissionCostMinor`, a list of tuning defaults in minor coins; the last entry repeats). The form sends the displayed fee in soldi as `expectedCost` with its command id. After locking the account and checking for replay, the server compares that figure with the cost for the current number of captains. A stale or missing quote redisplays the form without a debit or a new captain. Deposit at a rank-1 port to cover the cost. The form shows the shortfall if the balance is too low. The bank debit, captain, default selection and receipt commit together. Resubmitting the same form with the same command id returns the same captain and charges once.
 
 ### Wardrobe
 
@@ -68,6 +68,17 @@ The game does not start while the captain list cannot be read: it shows **Harbou
 Changing the default is audited (`account.captain_switched`) and listed in the account's recent activity. Only a captain of the signed-in account can be made the default (another id is 404); the form carries a CSRF token.
 
 The admin world view lists one ship per captain with a live lease, so an account sailing two captains shows two ships; selecting the player highlights both.
+
+## Silver and hold set by an administrator
+
+An administrator opens a player in `/admin/users` and chooses **Edit silver and hold** beside a captain. The page sets the exact silver and the units of every good. It works for a captain in port, at sea, on an offline voyage or not yet at sea, and for the administrator's own captains.
+
+- **One receipt.** [`CaptainStores`](../backend/src/Admin/CaptainStores.php) writes one `admin_stores` receipt with a ledger line against `admin` for each value that changed, so the [ledger audit](../backend/README.md#ledger-invariants) still adds up. The player reads "Purse or hold changed by an administrator" in their receipts. The event log keeps who did it and each value before and after (`admin.captain_stores`).
+- **Never over a newer value.** The form carries the captain's revision. If the captain has traded since, nothing is changed and the page shows the new values. The same form sent twice changes the captain once.
+- **The ship follows.** New cargo changes the load, and with it the speed, of a ship under way. More than the hold carries is refused.
+- **Cost.** Goods added here count as bought for nothing, as a catch does. Goods taken away take their share of the recorded cost with them.
+- **Before the first trade** the captain receives the starting purse and hull first, then the change.
+- **An open game** shows the new values when the player comes back to its tab, docks or reloads. An order it sends before that is checked against the new values.
 
 ## Limits
 
@@ -133,7 +144,7 @@ It is **not additive**: it drops the unique `user_id` indexes on `captain` and `
 
 ## Not done yet
 
-- Retirement by the player has no endpoint yet. The domain guard `CaptainRoster::assertRetirable()` refuses the first captain by id. The starting purse belongs to that captain alone, so removing and commissioning others cannot pay it again.
+- Retirement by the player has no endpoint yet. The domain guard `CaptainRoster::assertRetirable()` refuses the first captain by id. Each new captain receives a starting purse, so retirement must not make room for another free or paid one without limit: a player could commission, bank the 300 silver, retire and repeat. Count the captains ever commissioned, or take the starting purse back.
 - Choosing the first captain's home port inside the game: the game sends the player to the captains page instead.
 - Live positions on the captains page (it reads them once per load).
 - Choosing the captain inside a running game tab: open another tab from the captains page instead.

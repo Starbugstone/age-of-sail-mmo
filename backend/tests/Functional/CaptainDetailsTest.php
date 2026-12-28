@@ -144,7 +144,7 @@ final class CaptainDetailsTest extends WebCase
         self::assertStringContainsString('Neutral', $this->section($crawler, 'cd-standing-h'));
         self::assertStringNotContainsString('Leaning', $this->section($crawler, 'cd-standing-h'));
         self::assertStringContainsString('Reputation 0', $this->section($crawler, 'cd-standing-h'));
-        self::assertStringContainsString('Only the admiral receives a starting purse', $this->section($crawler, 'cd-ship-h'));
+        self::assertStringContainsString('This captain starts with the', $this->section($crawler, 'cd-ship-h'));
         self::assertStringContainsString('0 of 120 000 kg used', $this->section($crawler, 'cd-hold-h'));
         self::assertStringContainsString('The hold is empty.', $this->section($crawler, 'cd-hold-h'));
         self::assertStringContainsString('Nothing stored.', $this->section($crawler, 'cd-store-h'));

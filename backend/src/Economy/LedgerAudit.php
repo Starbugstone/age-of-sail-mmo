@@ -284,6 +284,9 @@ final class LedgerAudit
                OR (r.command = 'story' AND r.captain_id = l.captain_id AND l.counterparty = COALESCE(CONCAT('story:', JSON_VALUE(r.response, '$.encounter')), '')
                    AND ((l.account = 'purse' AND l.asset = 'silver' AND l.delta = JSON_VALUE(r.response, '$.silverMinor'))
                      OR (l.account = 'hold' AND l.delta = JSON_VALUE(r.response, CONCAT('$.\"good:', l.asset, '\"')))))
+               OR (r.command = 'admin_stores' AND r.captain_id = l.captain_id AND l.counterparty = 'admin'
+                   AND ((l.account = 'purse' AND l.asset = 'silver' AND l.delta = JSON_VALUE(r.response, '$.silverMinor'))
+                     OR (l.account = 'hold' AND l.delta = JSON_VALUE(r.response, CONCAT('$.\"good:', l.asset, '\"')))))
                OR (r.command='fishing' AND r.captain_id=l.captain_id AND l.account='hold' AND l.asset IN (?)
                    AND l.asset=COALESCE(JSON_VALUE(r.response,'$.commodity'), 'fresh-fish')
                    AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 11 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))

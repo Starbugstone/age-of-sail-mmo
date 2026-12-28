@@ -46,6 +46,12 @@ final class CaptainRoster
         return $user->getCaptainLimit() ?? $this->settings->captainLimit();
     }
 
+    /** What every new captain starts with, paid at the first trade. */
+    public function startingPurse(): string
+    {
+        return $this->catalog->economy()->currency->format($this->rules->grant());
+    }
+
     /** The active captain's id, plain read; null before the first captain. */
     public function active(int $userId): ?int
     {
@@ -219,7 +225,7 @@ final class CaptainRoster
             'homePort' => $home['name'] ?? null,
             'hull' => $this->catalog->hull($c['activeHull'])['name'] ?? ucfirst(str_replace('-', ' ', $c['activeHull'])),
             'capacityKg' => $this->catalog->cargoCapacityKg($c['activeHull'], Refits::names($c['refits'])),
-            'purse' => $this->catalog->economy()->currency->format(0 === $c['revision'] && $admiral ? $this->rules->grant() : $c['purseMinor']),
+            'purse' => $this->catalog->economy()->currency->format(0 === $c['revision'] ? $this->rules->grant() : $c['purseMinor']),
             'commissioned' => $c['revision'] > 0,
             'createdAt' => $c['createdAt'],
             'position' => $pos,

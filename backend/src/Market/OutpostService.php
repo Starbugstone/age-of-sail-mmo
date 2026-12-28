@@ -78,7 +78,7 @@ final class OutpostService
                 'refits' => Refits::names(Refits::of($captain)),
                 ...(null === $captain ? [] : array_filter(['berthKg' => $this->officers->spaceKg($captain->company), 'haggle' => $this->officers->haggleOffshore($captain->company, Refits::gunPairs(Refits::of($captain)))])),
                 'hold' => (object) ($captain->hold ?? []),
-                'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()),
+                'purse' => $captain->purseMinor ?? $this->rules->grant(),
                 'cost' => ['hold' => (object) (null === $captain ? [] : $this->captains->costs($captain->id)['hold'])],
             ];
         });

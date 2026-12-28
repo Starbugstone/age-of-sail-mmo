@@ -77,15 +77,13 @@ final class BankTest extends WebCase
         $roster->commission($user, 'Admiral', self::VENICE);
         $this->fundBank($user, 150000);
         $this->client->loginUser($user);
-        $this->client->request('GET', '/account/captains');
-        self::assertAnySelectorTextContains('p', 'Next captain free');
-        $roster->commission($user, 'Free mate', self::VENICE);
         $forms = [];
         foreach (['First mate', 'Second mate'] as $name) {
             $page = $this->client->request('GET', '/account/captains');
-            self::assertAnySelectorTextContains('p', 'Next captain 500.00 silver');
+            self::assertAnySelectorTextContains('p', 'Next captain free');
+            self::assertAnySelectorTextContains('p', 'Every new captain starts with 300.00 silver.');
             $form = $page->filter('form[action="/account/captains"]')->form();
-            self::assertSame('50000', $form->getValues()['expectedCost']);
+            self::assertSame('0', $form->getValues()['expectedCost']);
             $forms[] = $form->setValues(['name' => $name, 'homePort' => self::VENICE]);
         }
         $this->client->submit($forms[0]);
@@ -95,8 +93,15 @@ final class BankTest extends WebCase
         $this->client->submit($forms[1]);
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorTextContains('[role="alert"]', 'fee has changed');
-        self::assertSame(100000, static::getContainer()->get(FleetBank::class)->balance((int) $user->getId()));
-        self::assertSame(3, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$user->getId()]));
+        self::assertSame(150000, static::getContainer()->get(FleetBank::class)->balance((int) $user->getId()));
+        self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$user->getId()]));
+        foreach (['Third mate' => 100000, 'Fourth mate' => 50000] as $name => $left) {
+            $page = $this->client->request('GET', '/account/captains');
+            self::assertAnySelectorTextContains('p', 'Next captain 500.00 silver');
+            $this->client->submit($page->filter('form[action="/account/captains"]')->form()->setValues(['name' => $name, 'homePort' => self::VENICE]));
+            self::assertResponseRedirects();
+            self::assertSame($left, static::getContainer()->get(FleetBank::class)->balance((int) $user->getId()));
+        }
     }
 
     public function testBankAuditCatchesOpeningCreditAndMissingTail(): void
@@ -136,22 +141,22 @@ final class BankTest extends WebCase
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
     }
 
-    public function testAFleetReceivesTheStartingSilverOnce(): void
+    public function testEachCaptainReceivesTheStartingSilverOnce(): void
     {
-        $user = $this->user('One grant');
+        $user = $this->user('Two grants');
         $id = (int) $user->getId();
         $roster = static::getContainer()->get(CaptainRoster::class);
         $admiral = $roster->commission($user, 'Purser', self::VENICE);
-        $second = $roster->commission($user, 'Penniless', self::VENICE);
+        $second = $roster->commission($user, 'Second purser', self::VENICE);
         $this->client->loginUser($user);
-        // The silver is paid at a captain's first command. The newest captain asks before the admiral does.
-        foreach ([[$second, 0], [$admiral, 30000], [$second, 0]] as [$captain, $purse]) {
+        // The silver is paid at a captain's first command.
+        foreach ([$second, $admiral, $second] as $captain) {
             static::getContainer()->get(CaptainStore::class)->activate($id, $captain);
             $this->postJson('/api/v1/captain', ['look' => \App\Tests\Captains::LOOK]);
             self::assertResponseIsSuccessful();
-            self::assertSame($purse, $this->json()['captain']['purseMinor']);
+            self::assertSame(30000, $this->json()['captain']['purseMinor']);
         }
-        self::assertSame(30000, (int) $this->db()->fetchOne("SELECT SUM(l.delta) FROM ledger_entry l JOIN captain c ON c.id = l.captain_id WHERE c.user_id = ? AND l.account = 'purse'", [$id]));
+        self::assertSame(60000, (int) $this->db()->fetchOne("SELECT SUM(l.delta) FROM ledger_entry l JOIN captain c ON c.id = l.captain_id WHERE c.user_id = ? AND l.account = 'purse'", [$id]));
         $this->expectException(CaptainRefusal::class);
         $roster->assertRetirable($id, $admiral);
     }
@@ -176,11 +181,11 @@ final class BankTest extends WebCase
         $this->client->loginUser($user);
         $this->postJson('/api/v1/movement/join', self::JOIN);
         $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
-        $this->postJson(self::DEPOSIT, self::ORDER);
+        $this->postJson(self::DEPOSIT, [...self::ORDER, 'amountMinor' => 30001]);
         self::assertSame('insufficient_balance', $this->errorCode());
         $this->postJson('/api/v1/captain', ['look' => \App\Tests\Captains::LOOK]);
         self::assertResponseIsSuccessful();
-        self::assertSame(0, $this->json()['captain']['purseMinor']);
+        self::assertSame(30000, $this->json()['captain']['purseMinor']);
         $roster->assertRetirable((int) $user->getId(), $b);
         $this->expectException(CaptainRefusal::class);
         $roster->assertRetirable((int) $user->getId(), $a);
