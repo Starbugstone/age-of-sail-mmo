@@ -63,7 +63,8 @@ aside p {
   font-size: 0.94em;
 }
 aside b,
-.gift b {
+.gift b,
+.past b {
   display: block;
   color: var(--m-title);
 }
@@ -223,15 +224,66 @@ ul {
 .crew {
   color: var(--m-good);
 }
-.changes li {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  gap: 0 1em;
-  padding: 0.4em 0;
-  border-bottom: 1px dotted var(--rule);
+/* What it brought: the one place on the page that is gold. */
+.reward {
+  margin-top: 0.8em;
+  padding: 0.75em 1em 0.95em;
+  border: 1px solid #a87632;
+  border-top: 5px double #a87632;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #fff3cf, #fff9e8a6);
 }
-.changes span {
+.reward h4 {
+  margin: 0 0 0.5em;
+}
+.reward h4:not(:first-child) {
+  margin-top: 0.9em;
+}
+.gift svg {
+  flex: none;
+  width: 96px;
+  height: 64px;
+}
+.gift p {
+  flex: 1 1 12rem;
+}
+.gift b {
+  font: 600 1.15em/1.25 var(--m-serif, Georgia, serif);
+}
+.brought + .gift {
+  margin-top: 0.6em;
+}
+.quiet {
+  margin-top: 0.4em;
   color: var(--m-ink-soft);
+}
+.past {
+  margin: 0.7em 0;
+  padding: 0.1em 0 0.1em 0.9em;
+  border-left: 3px solid var(--rule);
+}
+.past h4 {
+  margin: 0;
+}
+.past ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.past li {
+  margin-top: 0.3em;
+  font-size: 0.96em;
+  line-height: 1.4;
+}
+.stakes {
+  margin-top: 0.75em;
+}
+.stakes b {
+  display: block;
+  color: var(--m-title);
+}
+.more {
+  display: none;
 }
 .promise,
 .gift {
@@ -307,7 +359,11 @@ summary {
   aside {
     margin-top: 1rem;
   }
-  .changes li {
-    grid-template-columns: minmax(0, 1fr);
+  .account:not(.opened) .words ~ .words {
+    display: none;
+  }
+  .account:not(.opened) .more {
+    display: inline-block;
+    margin-top: 0.5em;
   }
 }

@@ -3,7 +3,6 @@
 import { computed, ref } from 'vue';
 import { ornaments, slots, type Dress, type Slot } from './dress';
 import OrnamentPicture from './OrnamentPicture.vue';
-import { coastSets } from './storyData';
 import { ornamentsOf, type StoryState } from './storyRules';
 import type { Stories } from './useStories';
 
@@ -11,7 +10,6 @@ const props = defineProps<{ state: StoryState; stories: Stories; online: boolean
 const pending = ref(false);
 const failure = ref('');
 const owned = computed(() => ornamentsOf(props.state));
-const prizes = new Map(Object.values(coastSets).map((c) => [c.ornament, c.title]));
 const racks = computed(() =>
   slots.map((slot) => {
     const all = ornaments.filter((o) => o.slot === slot.id);
@@ -72,9 +70,7 @@ async function hang(slot: Slot, id?: string) {
         <li v-for="o in rack.rest" :key="o.id" class="unseen">
           <OrnamentPicture :ornament="o" />
           <strong>{{ o.title }}</strong>
-          <small>{{
-            prizes.has(o.id) ? 'For the whole coast: ' + prizes.get(o.id) : 'Somebody out there has it.'
-          }}</small>
+          <small>Somebody out there has it.</small>
         </li>
       </ul>
     </section>

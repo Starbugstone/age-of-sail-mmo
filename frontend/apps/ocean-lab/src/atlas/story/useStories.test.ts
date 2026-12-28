@@ -1,6 +1,7 @@
 import { effectScope, nextTick, shallowRef } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Town } from '../chart';
+import type { Moment } from '../captainLog/moments';
 import { passNews } from '../captainLog/serverLog';
 import { nearestPort, ports } from '../geography';
 import { soloInventory, soloTradeKey } from '../markets';
@@ -137,13 +138,20 @@ describe('useStories', () => {
   const refetch = vi.fn<() => Promise<boolean>>();
   const standing = vi.fn();
   let stop = () => {};
+  const told: Moment[] = [];
+  /** The story that is open on the screen. */
+  let open: string | undefined;
   const mount = (online: boolean, store = memoryStore()) => {
     const scope = effectScope();
     stop = () => scope.stop();
     return scope.run(() =>
       useStories({
         online,
+        captain: 12,
         store,
+        settings: store,
+        reading: () => open,
+        tell: (news) => told.push(...news),
         ship,
         docked,
         busy: () => false,
@@ -166,6 +174,8 @@ describe('useStories', () => {
     fetched.mockReset();
     refetch.mockReset().mockResolvedValue(true);
     ship.value = docked.value = undefined;
+    told.length = 0;
+    open = undefined;
   });
   afterEach(() => {
     stop();
@@ -332,6 +342,60 @@ describe('useStories', () => {
     fetched.mockReset().mockResolvedValueOnce(gone());
     await expect(book.choose('swimmer', 'haul')).rejects.toThrow('Another tab.');
     expect(fetched).toHaveBeenCalledTimes(1);
+  });
+  it('tells after a reload what a choice brought whose answer was lost', async () => {
+    const store = memoryStore();
+    const first = mount(true, store);
+    await at(reading(barcelona));
+    passNews({ story: { version: 1, done: [], finds: {} } });
+    await settle(first);
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    await expect(first.choose('swimmer', 'point')).rejects.toThrow();
+    stop();
+    ship.value = undefined;
+
+    const book = mount(true, store);
+    const receipt = { encounter: 'swimmer', choice: 'point', end: 0, silverMinor: 40000, change: 3 };
+    fetched.mockImplementation(() => Promise.resolve(Response.json({ receipt })));
+    passNews({ story: { version: 2, done: [row('swimmer', 'point')], finds: {} } });
+    open = 'swimmer';
+    let now = noon;
+    const later = () => at(reading(barcelona, { epoch: 8, utcMs: (now += 30_000) }));
+    await later();
+    await settle(book);
+    await later();
+    expect(fetched, 'the open page asks for itself').toHaveBeenCalledTimes(1);
+    open = undefined;
+    await vi.waitFor(async () => {
+      await later();
+      expect(told).toHaveLength(1);
+    }, 5000);
+    expect(told[0]).toMatchObject({ kind: 'thanks', detail: encounterById.get('swimmer')!.title });
+    expect(told[0]!.reward!.gains.map((g) => g.what)).toEqual(['+400 silver', expect.stringContaining('+3')]);
+    const orders = fetched.mock.calls.map(([, init]) => (init as RequestInit).body as string);
+    expect(orders, 'the same order').toEqual([orders[0], orders[0]]);
+    await later();
+    expect(book.unanswered('swimmer')).toBeUndefined();
+    expect(told).toHaveLength(1);
+  });
+  it('tells of the thanks of a town once they are news, not of old ones', async () => {
+    const thanks = (atMs: number) => [['town-crisis', 'helped', 0, atMs, barcelona.town.id]] as StoryState['done'];
+    for (const [atMs, news] of [
+      [noon - 3_600_000, ['The town council thanks you']],
+      [noon - 5 * 86_400_000, []],
+    ] as const) {
+      told.length = 0;
+      ship.value = undefined;
+      const book = mount(false, saved({ done: thanks(atMs) }));
+      await at(reading(barcelona));
+      await settle(book);
+      // The words are loaded by now: the first round has waited for them.
+      if (news.length) await vi.waitFor(() => expect(told).toHaveLength(1), 5000);
+      else await new Promise((r) => setTimeout(r, 50));
+      expect(told.length).toBe(news.length);
+      if (news.length) expect(told[0]!.reward!.gains.map((g) => g.kind)).toEqual(['ornament']);
+      stop();
+    }
   });
   it('still misses the newest change when one in between comes late', () => {
     const book = mount(true);

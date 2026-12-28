@@ -1,6 +1,10 @@
-import { portName } from '../captainLog/moments';
+import { portName, type Moment } from '../captainLog/moments';
+import type { Vec2 } from '@aos/contracts';
+import { distance, ports } from '../geography';
+import { portRange } from '../portSearch';
+import type { Gain } from '../quest/rewards';
 import { ornamentById } from './dress';
-import { sightName } from './sights';
+import { sightAt, sightName } from './sights';
 import { arcs, encounterById, storyRules as rules, type Choice, type End, type Then } from './storyData';
 import {
   emptyStory,
@@ -12,29 +16,26 @@ import {
   type Moves,
   type StoryState,
 } from './storyRules';
-import { coins, lots, price, signed, span, standing } from './words';
+import { coins, lots, price, signed, span, standing, whither } from './words';
 
 /**
- * What a choice does, worked out from the rules and never written by hand (docs/stories.md#what-a-page-says):
- * before it is made, with the odds, and after it, as a list of changes and where to see them.
+ * What a choice does, worked out from the rules and never written by hand (docs/stories.md#what-a-page-says).
+ * Before it is made: what it costs, what may go wrong and what it binds the captain to, never what it brings.
+ * After it: everything it brought and cost, and where to see it.
  */
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-interface Brings {
-  readonly gets: readonly string[];
-  /** What it leads to later. */
-  readonly next: readonly string[];
-}
-/** What is certain, and below it each way it may fall, whole and with its odds in percent. */
-export interface Outlook extends Brings {
+export interface Outlook {
+  /** What it takes for certain. */
   readonly pays: readonly string[];
-  readonly falls: readonly (Brings & { readonly chance: number })[];
+  /** What it takes only when it goes one way. */
+  readonly risks: readonly string[];
+  /** A promise with a deadline, or the place where the story goes on. */
+  readonly later: readonly string[];
+  /** It can go more than one way. */
+  readonly unsure: boolean;
   readonly quietH: number;
-}
-export interface Change {
-  readonly what: string;
-  readonly where: string;
 }
 
 /** Where it goes on, unless the task has said so. */
@@ -53,7 +54,49 @@ function errand(then: Then) {
   return then.task + (rest ? ` ${rest[0]!.toUpperCase()}${rest.slice(1)}.` : '');
 }
 
-function effects(choice: Choice, end: End, from: number): string[] {
+/** Where a promise leads. What waits there is not said: only what the captain has to do, by when, and what being late costs. */
+function leads(then: Then, from?: Vec2) {
+  const at = then.place ? sightAt(then.place) : ports.find((p) => p.town.id === then.port)?.town.approach;
+  const range = at && from ? portRange(distance(at, from)) : '';
+  if (then.withinD) return `${errand(then)} ${range && `It is ${range} from here. `}${lateness(then)}`;
+  const name = then.place ? 'off ' + sightName(then.place) : then.port && portName(then.port);
+  return name ? `The story goes on ${then.place ? '' : 'in '}${name}${range && ', ' + range + ' from here'}.` : '';
+}
+/** What one end takes beside the price. */
+function losses(choice: Choice, end: End, from: number): string[] {
+  const moved = standingAfter(from, weight(choice, end)) - from;
+  return [
+    ...(moved < 0 ? [standing(moved)] : []),
+    ...(end.regard?.tone === 'cold' ? ['A cold greeting here (words only)'] : []),
+  ];
+}
+/** `others`: the stories of the fleet's other captains, which share the limit on standing. `at`: where the ship lies. */
+export function outlook(choice: Choice, state: StoryState, others: Moves = [], at?: Vec2): Outlook {
+  const from = standingOf(state, others);
+  const ends = choice.ends.map((end) => losses(choice, end, from));
+  const sure = ends[0]!.filter((text) => ends.every((e) => e.includes(text)));
+  return {
+    pays: [...price(choice), ...sure],
+    risks: [...new Set(ends.flat())].filter((text) => !sure.includes(text)),
+    later: [...new Set(choice.ends.flatMap((end) => (end.then ? [leads(end.then, at)] : [])))].filter(Boolean),
+    unsure: new Set(choice.ends.map(({ share: _, brief: _b, text: _t, ...rest }) => JSON.stringify(rest))).size > 1,
+    quietH: choice.pays?.hours ?? 0,
+  };
+}
+/** Whether every choice comes to the same for the captain, so that nobody looks for a difference. */
+export function alike(choices: readonly Choice[], state: StoryState, others: Moves = []) {
+  const from = standingOf(state, others);
+  const whole = (choice: Choice) =>
+    JSON.stringify([
+      price(choice),
+      choice.pays?.hours,
+      choice.ends.map((end) => [end.share, end.then, came(choice, end, from)]),
+    ]);
+  return new Set(choices.map(whole)).size === 1;
+}
+
+/** Everything one end brings and takes beside the price, in the words of the log. */
+function came(choice: Choice, end: End, from: number): string[] {
   const { gives, regard, ornament } = end;
   const moved = standingAfter(from, weight(choice, end)) - from;
   return [
@@ -61,35 +104,8 @@ function effects(choice: Choice, end: End, from: number): string[] {
     ...lots(gives?.goods ?? {}).map((goods) => signed(1, goods)),
     ...(ornament ? ['For your ship: ' + ornamentById.get(ornament)!.title] : []),
     ...(moved ? [standing(moved)] : []),
-    ...(regard
-      ? [regard.tone === 'warm' ? 'A warm greeting here (words only)' : 'A cold greeting here (words only)']
-      : []),
+    ...(regard ? [`A ${regard.tone} greeting here`] : []),
   ];
-}
-/** `others`: the stories of the fleet's other captains, which share the limit on standing. */
-export function outlook(choice: Choice, state: StoryState, others: Moves = []): Outlook {
-  const from = standingOf(state, others);
-  const ends = choice.ends.map((end) => ({
-    chance: end.share ?? 100,
-    gets: effects(choice, end, from),
-    next: end.then ? [errand(end.then)] : [],
-  }));
-  const sure = (of: 'gets' | 'next') => ends[0]![of].filter((text) => ends.every((e) => e[of].includes(text)));
-  const gets = sure('gets');
-  const next = sure('next');
-  const falls = new Map<string, Brings & { chance: number }>();
-  for (const end of ends) {
-    const rest = { gets: end.gets.filter((t) => !gets.includes(t)), next: end.next.filter((t) => !next.includes(t)) };
-    const key = JSON.stringify(rest);
-    falls.set(key, { ...rest, chance: end.chance + (falls.get(key)?.chance ?? 0) });
-  }
-  return {
-    pays: price(choice),
-    gets,
-    next,
-    falls: falls.size > 1 ? [...falls.values()] : [],
-    quietH: choice.pays?.hours ?? 0,
-  };
 }
 
 /** What breaking a promise costs, from the page that follows it. */
@@ -150,55 +166,91 @@ export function promised(state: StoryState, id: string): Then | undefined {
 }
 
 const LIMITS = `It stays between −100 and 100, and all stories together move it by ${rules.standingCap} at most.`;
-/** Everything a choice changed, and where the captain sees it. */
-export function changes(
-  told: { silverMinor: number; standing: number; goods: Readonly<Record<string, number>> },
-  choice: Choice,
-  end: End,
-  port: string,
-): Change[] {
-  const nominal = weight(choice, end);
-  const hours = choice.pays?.hours;
-  return [
-    ...(told.silverMinor
-      ? [
-          {
-            what: signed(told.silverMinor, coins(Math.abs(told.silverMinor))),
-            where: 'Your purse, at the top of the screen',
-          },
-        ]
-      : []),
-    ...Object.entries(told.goods).flatMap(([id, units]) =>
-      units ? [{ what: signed(units, lots({ [id]: units })[0]), where: 'Your cargo' }] : [],
-    ),
-    ...(told.standing
-      ? [
-          {
-            what: standing(told.standing),
-            where:
-              'Beside your silver, at the top of the screen. It counts for all your own captains.' +
-              (told.standing === nominal ? '' : ' ' + LIMITS),
-          },
-        ]
-      : nominal
-        ? [
-            {
-              what: 'Fleet standing unchanged',
-              where: LIMITS,
-            },
-          ]
-        : []),
-    ...(end.regard
-      ? [
-          {
-            what: `${portName(port)} greets you ${end.regard.tone === 'warm' ? 'warmly' : 'coldly'}`,
-            where: 'On its quay. Prices stay the same.',
-          },
-        ]
-      : []),
-    ...(hours ? [{ what: `No other story for ${span(hours * HOUR)}`, where: 'You can sail and trade as usual.' }] : []),
-  ];
+interface Settled {
+  readonly silverMinor: number;
+  readonly standing: number;
+  readonly goods: Readonly<Record<string, number>>;
 }
+/** Everything a choice brought and cost as it was settled, and where the captain sees it. `earned`: an ornament that is new aboard. */
+export function brought(told: Settled, choice: Choice, end: End, port: string, earned?: string): Gain[] {
+  const nominal = weight(choice, end);
+  const item = (kind: Gain['kind'], amount: number, what: string, where: string): Gain => ({
+    kind,
+    what,
+    where,
+    ...(amount < 0 && { loss: true }),
+  });
+  const gains: Gain[] = [];
+  if (told.silverMinor)
+    gains.push(
+      item(
+        'silver',
+        told.silverMinor,
+        signed(told.silverMinor, coins(Math.abs(told.silverMinor))),
+        'Your purse, at the top of the screen.',
+      ),
+    );
+  for (const [id, units] of Object.entries(told.goods))
+    if (units) gains.push(item('goods', units, signed(units, lots({ [id]: units })[0]), 'Your cargo.'));
+  if (earned)
+    gains.push(item('ornament', 1, ornamentById.get(earned)!.title, 'For your ship: the Ship page of your log.'));
+  if (told.standing)
+    gains.push(
+      item(
+        'standing',
+        told.standing,
+        standing(told.standing),
+        'Beside your silver. It counts for all your own captains.' + (told.standing === nominal ? '' : ' ' + LIMITS),
+      ),
+    );
+  else if (nominal) gains.push(item('standing', -1, 'Fleet standing unchanged', LIMITS));
+  if (end.regard)
+    gains.push(
+      item(
+        'regard',
+        end.regard.tone === 'warm' ? 1 : -1,
+        `${portName(port)} greets you ${end.regard.tone === 'warm' ? 'warmly' : 'coldly'}`,
+        'On its quay. Prices stay the same.',
+      ),
+    );
+  return gains;
+}
+
+/** What follows a choice: the next promise with its place, or the end of the story. */
+export function follows(id: string, end: End, state: StoryState | undefined, now: number) {
+  const thread = end.then && state?.threads.find((t) => t.id === end.then!.id);
+  const { arc: tale, step } = encounterById.get(id)!;
+  const arc = arcs.find((a) => a.id === tale);
+  const part = arc && step ? `Part ${step} of ${arc.steps} is done. ` : '';
+  if (id === 'town-crisis') return 'Sales still count for the town until the outbreak ends.';
+  if (thread) return `${part}${end.then!.task} ${whither(thread, now)}.`;
+  return arc ? 'This tale is told to its end.' : 'This story is over.';
+}
+/** The same news as a slip, for an answer that came when its page was closed (useStories.ts). */
+export function storyMoment(
+  id: string,
+  told: Settled & { readonly choice: string; readonly end: number },
+  state: StoryState,
+  now: number,
+): Moment | undefined {
+  const page = encounterById.get(id);
+  const choice = page?.choices.find((c) => c.id === told.choice);
+  const end = choice?.ends[told.end];
+  const row = state.done.find((d) => d[0] === id);
+  if (!page || !choice || !end || !row) return undefined;
+  return {
+    kind: 'thanks',
+    title: end.brief,
+    detail: page.title,
+    renown: 0,
+    reward: {
+      key: storyKey(row),
+      gains: brought(told, choice, end, row[4] ?? '', gift(id, state, state)),
+      next: follows(id, end, state, now),
+    },
+  };
+}
+export const storyKey = ([id, , , at]: StoryState['done'][number]) => ['story', id, at].join(':');
 
 /** What was decided, newest first, with what it brought as the story stood then. */
 export const deeds = ({ done }: Pick<StoryState, 'done'>, others: Moves = []) =>
@@ -208,13 +260,12 @@ export const deeds = ({ done }: Pick<StoryState, 'done'>, others: Moves = []) =>
       // Finished, but no longer known how: a repaired save, or one from a newer release.
       if (!known) return [];
       const { choice, end } = known;
-      const { pays, gets } = outlook(
-        { ...choice, ends: [{ ...end, share: undefined }] },
+      const from = standingOf(
         { ...emptyStory(), done: done.slice(0, i) },
         others.filter(([ms, points]) => ms < row[3] || (ms === row[3] && points < weight(choice, end))),
       );
-      const came = [...pays.map((p) => 'Paid ' + p), ...gets].join(' · ');
-      return [{ row, encounter: encounterById.get(row[0])!, choice, end, came }];
+      const brings = [...price(choice).map((p) => 'Paid ' + p), ...came(choice, end, from)].join(' · ');
+      return [{ row, encounter: encounterById.get(row[0])!, choice, end, came: brings }];
     })
     .reverse();
 export type Deed = ReturnType<typeof deeds>[number];

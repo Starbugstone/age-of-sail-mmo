@@ -46,7 +46,7 @@
       "title": "The Missing Night",
       "who": "Perpètua, a lighthouse keeper’s daughter",
       "ask": "Every year her father leaves out the ninth of October. She asks you to find out why.",
-      "brief": "He never makes mistakes. When she asked him, he walked away.",
+      "matters": "Her father is seventy and sleeps badly every autumn. She would like to know what she will inherit with the lamp.",
       "art": "lighthouse-ledger",
       "text": [
         "Her father has kept the harbour light for thirty years and written down every night of it: oil, wind, wick. Perpètua has read all of it. There is no ninth of October. There has not been one since 1676. The page goes from the eighth to the tenth, every year, in his best hand.",
@@ -99,7 +99,7 @@
       "title": "The Keeper Who Knows",
       "who": "Barthélemy, a lighthouse keeper",
       "ask": "A ship with ninety people sank that night, because the lights were out.",
-      "brief": "The ship was the Santa Tecla. The lights were out, he says, because somebody was paid.",
+      "matters": "Eighty-nine families were told it was the weather. Four men have known better for twenty-four years.",
       "art": "tavern",
       "text": [
         "He talks about his knees, his gulls, and the price of rape oil. When you say “the ninth of October” he stops, as a clock stops. It takes him a glass and a half to start again.",
@@ -149,7 +149,7 @@
       "title": "The Proof in Genoa",
       "who": "The archivist of a rich family",
       "ask": "The family insured the ship twice, then had the lights put out. The proof is here.",
-      "brief": "Only one person lived: Micaela Zammit, then nine years old. She is in Malta. Without proof you cannot go to court later.",
+      "matters": "A seaman’s word against a banker’s is worth nothing. Without the paper you cannot go to court later.",
       "art": "chart-table",
       "text": [
         "The house of Spinadoro insured the Santa Tecla, and then, it seems, insured her again, for rather more than she was worth, through a cousin. The policy is in a cupboard. The cupboard has a fee.",
@@ -222,7 +222,7 @@
       "title": "The Girl Who Lived",
       "who": "Micaela Zammit, a lace maker",
       "ask": "She survived the wreck. She asks what you will do with what you know.",
-      "brief": "Every October four men send her money and do not sign. She has always known who they are.",
+      "matters": "It was her family in that ship. Whatever you do now, you do it for her, or to her.",
       "art": "lace",
       "text": [
         "She is thirty-three and makes lace by a north window. She remembers the fiddler. She remembers someone saying, quite cheerfully, that they would see the light at any moment now.",
@@ -278,7 +278,7 @@
       "title": "The Trial",
       "who": "The court of Genoa",
       "ask": "The proof is read aloud. The four keepers have come by themselves.",
-      "brief": "They know the names of all who drowned. The rich family’s son listens and smiles.",
+      "matters": "The keepers may lose the only thing they are good at. The son has hired three lawyers and a good tailor.",
       "art": "court",
       "text": [
         "It is read aloud, all of it, in a flat voice, on a hot morning. Four lighthouses. Four sums. The son of Spinadoro listens charmingly. Towards the end he has begun to look like his father.",
@@ -328,7 +328,7 @@
       "title": "The Night of Covered Lamps",
       "who": "Micaela, at your ship’s rail",
       "ask": "The four keepers have covered their lights, to say they are sorry.",
-      "brief": "It is dark, as it was that night. She says the names of the eighty-nine who drowned.",
+      "matters": "Four old men have waited half their lives to be told that they may stop.",
       "art": "vigil",
       "text": [
         "You heave to off Planier. She stands at the rail in a borrowed coat. Barthélemy knows that she is here; they all do. Along the coast, one after another, the lights go down. Not out. Somebody at each of them is holding a cloth before the lamp, and his arms must ache.",
@@ -371,7 +371,7 @@
       "title": "The Torn Nets",
       "who": "Nunzia, head of the fishers of Palermo",
       "ask": "Her nets came up in rags and there is no fish. Her men blame the Tunisians.",
-      "brief": "She is not sure that they are right. She keeps looking at the end of a rope.",
+      "matters": "Without tunny there is no winter pay in Palermo. The young men have begun to sharpen things.",
       "art": "tonnara",
       "text": [
         "There has never been a woman rais before, and there would not be one now if her father had had a son or the fishery had had any luck. Three seasons without tunny. This spring her great net came up in rags.",
@@ -381,7 +381,7 @@
         {
           "id": "fish",
           "label": "Give them fish to eat while they mend",
-          "stake": "They will not forget it. Tunis comes next either way.",
+          "stake": "Their families eat this week. Tunis comes next either way.",
           "pays": {
             "goods": {
               "fresh-fish": 20
@@ -432,7 +432,7 @@
       "title": "The Same Rope",
       "who": "Hamouda, head of the fishers near Tunis",
       "ask": "His nets are ruined in the same way. His men blame the Sicilians.",
-      "brief": "His rope looks just like Nunzia’s. “I have never met her,” he says. “Her father and I used to wave.”",
+      "matters": "One knife in one boat, and both coasts lose more than a season of fish.",
       "art": "tonnara",
       "text": [
         "“The Sicilians,” say the men behind him. Hamouda does not say it. He looks at your fathom of rope, goes into his store, and comes back with a fathom of his own. You could not tell them apart.",
@@ -489,7 +489,7 @@
       "title": "The Diver’s Secret",
       "who": "Ġwann, a diver",
       "ask": "He says the sea is boiling south-west of Sicily. Nobody believes him.",
-      "brief": "A rich man, Pallavolta, paid him to keep quiet. Since then he has been buying the ruined fisheries for almost nothing.",
+      "matters": "Every week another fisher sells to Pallavolta for the price of a coat. Nobody has told them to wait.",
       "art": "tavern",
       "text": [
         "He lost them, he explains, in the sea. People laugh at that, so he has stopped telling it. South-west of Sicily there is a bank at forty fathoms. In April it was at thirty. In May he let himself down on a stone to look, and the water hit him in the face like an oven door.",
@@ -564,7 +564,7 @@
       "title": "The Boiling Sea",
       "who": "Hot green water, and dead fish",
       "ask": "A volcano is rising under the sea. Nobody cut the nets. Whom do you tell?",
-      "brief": "The big fish swam round the heat. They will be back in a month, but only Pallavolta knows.",
+      "matters": "Two harbours are ready to fight about something that neither of them did. You are the only one who has seen it.",
       "art": "boiling-sea",
       "text": [
         "You do smell it first. The water is the green of old bronze and has a skin on it, and dead bream turn over in the swell. Something under the keel growls, stops, and growls again, like a dog that has not made up its mind.",
@@ -604,7 +604,7 @@
               "then": {
                 "id": "tunny-lease",
                 "port": "gn-2523920",
-                "task": "Pallavolta will pay you at Palermo."
+                "task": "Pallavolta expects you at Palermo."
               }
             }
           ]
@@ -620,7 +620,7 @@
       "title": "Pallavolta’s Contract",
       "who": "Signor Pallavolta",
       "ask": "He now owns the fisheries on both coasts. He asks you to sign as a witness.",
-      "brief": "Through the window you see Nunzia selling her father’s boats.",
+      "matters": "Your name makes it legal. After that three hundred fishers work for him, or not at all.",
       "art": "sealed-offer",
       "text": [
         "The leases are on the table, his on both shores. He is delighted with you. He has a place for you to sign, as a witness, and a purse beside it so that you will not have to reach.",
@@ -629,7 +629,7 @@
       "choices": [
         {
           "id": "sign",
-          "label": "Sign, and take the silver",
+          "label": "Sign, and take his purse",
           "stake": "The fishers lose their boats and their work.",
           "ends": [
             {
@@ -650,7 +650,7 @@
         {
           "id": "spill",
           "label": "Pour the ink over the contract",
-          "stake": "No silver. The fishers keep their fisheries.",
+          "stake": "You get nothing from him. The fishers keep their fisheries.",
           "ends": [
             {
               "brief": "It is a large bottle and goes a long way. By the time new papers are ready, the fish are back.",
@@ -675,7 +675,7 @@
       "title": "A New Island",
       "who": "Nunzia and Hamouda, in two boats",
       "ask": "The volcano has made an island overnight. Both groups of fishers look to you.",
-      "brief": "It is black and warm, and it smokes. Nobody has ever stood on it.",
+      "matters": "This spring they nearly rowed out to kill each other. What happens in the next minute will be told for years.",
       "art": "new-island",
       "text": [
         "It came up in the night. It is black, and smokes, and is about the size of a village square, and yesterday it was not there. Nunzia Cusenza has brought four people who do not shout. Hamouda ben Aïssa has brought four more. The two boats lie a cable apart, and between them there is a new piece of the world.",
@@ -718,7 +718,7 @@
       "title": "An Island That Is Not There",
       "who": "Zinovia, who sells charts",
       "ask": "Two charts by enemy map makers show the same false island. She asks why.",
-      "brief": "Three captains went to look for it and found only sea.",
+      "matters": "A captain short of water could steer for that spring and die beside a drawing. So could the next one.",
       "art": "chart-table",
       "text": [
         "It is on the best charts, Venetian and Turkish alike: a small island east of nothing much, with an anchorage, a spring and eleven soundings. Kyra Zinovia has sold it to three captains. All three have come back to complain that it is not there.",
@@ -774,7 +774,7 @@
       "title": "The Old Chart Maker",
       "who": "Ayşe, daughter of Yakub",
       "ask": "Her father makes her draw the false island, with new numbers every spring.",
-      "brief": "“He is the most exact man alive,” she says, “and I draw a lie for him every year.”",
+      "matters": "Her name will be on these charts one day. She would like to know what she has been signing.",
       "art": "chart-table",
       "text": [
         "Yakub Çelebi is nearly blind, and Ayşe draws the charts now. When she took over the shop he gave her a single rule. She might correct any coast she liked. The small island was to stay, and its soundings were to be changed each spring, to the numbers he would give her.",
@@ -825,7 +825,7 @@
       "title": "The Engraver in Venice",
       "who": "Donata Zen, who makes the other chart",
       "ask": "She says she only copied the island. She is hiding something.",
-      "brief": "She looks at your numbers, and then at the door.",
+      "matters": "Copying an enemy’s chart is a crime in Venice, and sending him one is a worse crime. She has done it for years.",
       "art": "engraver",
       "text": [
         "Zen is a woman of sixty with copper dust in the creases of her hands. The house prints her charts as the work of her late brother, which saves explaining. She looks at your eleven numbers and then at the door.",
@@ -894,7 +894,7 @@
       "title": "The Secret of the Island",
       "who": "An official who has followed you",
       "ask": "The island is a code: two old lovers write to each other in chart numbers. He wants the truth.",
-      "brief": "Yakub and Donata met on two sides of a siege. Their countries are enemies, so they could not write openly.",
+      "matters": "In both their countries this is called treason. They are old, and it is all they have of each other.",
       "art": "bastion",
       "text": [
         "It is still there, low down, out of the weather: a small island cut in the stone, with a spring and an anchorage. Two hands made it, one from each side of a siege that lasted twenty-one years. Under it, in two alphabets, is the same date.",
@@ -913,7 +913,7 @@
               "then": {
                 "id": "paper-corrected",
                 "port": "gn-3164603",
-                "task": "Your reward is in Venice."
+                "task": "See what became of the charts, in Venice."
               }
             }
           ]
@@ -949,18 +949,18 @@
       "end": true,
       "title": "The Corrected Chart",
       "who": "Donata Zen",
-      "ask": "The island is gone from the charts, and so are the letters. She has your reward.",
-      "brief": "Where the island was, she has drawn a beautiful compass rose.",
+      "ask": "The island is gone from the charts, and so are the letters. She has a purse for you.",
+      "matters": "No captain will look for that spring again. In Istanbul an old man asks every day whether the charts have come.",
       "art": "engraver",
       "text": [
         "The new edition is accurate. Where the island was there is now a very handsome compass rose, and she has engraved it so well that nobody asks what it is covering.",
-        "The Admiralty has sent your reward to her shop by mistake, so that she is the one who hands it to you."
+        "The Admiralty has sent your purse to her shop by mistake, so that she is the one who hands it to you."
       ],
       "choices": [
         {
           "id": "take",
-          "label": "Take the reward",
-          "stake": "You are paid for the truth.",
+          "label": "Take the Admiralty’s purse",
+          "stake": "The Admiralty pays for the truth.",
           "ends": [
             {
               "brief": "She counts it into your hand. “You were right, of course,” she says.",
@@ -975,7 +975,7 @@
         {
           "id": "last-letter",
           "label": "Carry one last letter for her",
-          "stake": "No silver. Yakub hears from her once more.",
+          "stake": "You leave the purse on the table. Yakub hears from her once more.",
           "ends": [
             {
               "brief": "She does not forgive you, but she takes out a sheet of paper.",
@@ -996,7 +996,7 @@
       "title": "Two Boats Meet",
       "who": "Yakub and Donata",
       "ask": "They have written for twenty-nine years. Now neither knows what to say.",
-      "brief": "The boats touch, on a calm sea, where the island should have been.",
+      "matters": "They have had one afternoon together, in a truce, between two graves. This is the second.",
       "art": "two-boats",
       "text": [
         "There is nothing here. It is the calmest morning of the year. A caïque comes up out of the east with Ayşe at the helm, and an old man in the bow, very upright, holding his hat. A trabaccolo comes out of the west. Donata Zen has dressed as if for a siege.",

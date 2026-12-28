@@ -7,7 +7,7 @@
       "title": "Fishing Boat in Trouble",
       "who": "Five fishers and a girl",
       "ask": "Their mast is gone. They need food and a way home.",
-      "brief": "They have drifted for four days. The girl asks whether you are real.",
+      "matters": "Six people have food for tonight. Their harbour has already stopped looking.",
       "art": "drifting-boat",
       "when": {
         "offM": [4000, 400000]
@@ -93,22 +93,22 @@
       "at": "quay",
       "title": "The Fisher Pays His Debt",
       "who": "The old fisher you met at sea",
-      "ask": "He offers you a branch of red coral for your help.",
-      "brief": "It took him a month to find. He does not like to owe anybody.",
+      "ask": "He has a small thing for you, tied up in cloth.",
+      "matters": "Among coral fishers a debt goes to the children. He would like his niece to inherit only the boat.",
       "art": "quay-figure",
       "text": [
-        "The old man from the coral boat is mending a net he has plainly mended already. He has a twist of cloth for you, and inside it a branch of red coral as long as a finger.",
+        "The old man from the coral boat is mending a net he has plainly mended already. He has a twist of cloth for you, and it took him a month to find what is in it.",
         "“My niece says it was you,” he says. “She also says you are real. I told her we would see.”"
       ],
       "choices": [
         {
           "id": "accept",
-          "label": "Take the coral",
-          "stake": "It is yours to keep or sell.",
+          "label": "Take what he has brought",
+          "stake": "He owes you nothing any more.",
           "ends": [
             {
-              "brief": "You take it. He is so relieved that he buys you a drink and tells you which rocks to avoid.",
-              "text": "You accept. He is so relieved to be out of your debt that he buys you a cup of something and tells you which rocks to fear. It is better than the coral.",
+              "brief": "It is a branch of red coral. He is so relieved that he buys you a drink and tells you which rocks to avoid.",
+              "text": "It is a branch of red coral, as long as a finger. He is so relieved to be out of your debt that he buys you a cup of something and tells you which rocks to fear. It is better than the coral.",
               "gives": {
                 "goods": {
                   "coral": 1
@@ -120,10 +120,10 @@
         {
           "id": "for-the-girl",
           "label": "Let the girl keep it",
-          "stake": "You take nothing. She will sew a pennant for your ship.",
+          "stake": "You take nothing from them.",
           "ends": [
             {
-              "brief": "He folds the cloth again. Next morning she sews you a red pennant, for luck. It is crooked.",
+              "brief": "He folds the cloth again, with the red coral in it. Next morning she sews you a red pennant, for luck. It is crooked.",
               "text": "He folds the cloth again, slowly. Next morning there is a small red hand sewn on a pennant for your ship, for luck. It is crooked. Nobody aboard will hear of having it straightened.",
               "standing": 2,
               "ornament": "pennant-coral",
@@ -143,7 +143,7 @@
       "title": "Wreck on the Sandbar",
       "who": "An empty ship, stuck and breaking up",
       "ask": "Nobody is aboard. You may take from her, save her or mark her.",
-      "brief": "Her crew left in good order and meant to come back. She will not last until dark.",
+      "matters": "The next ship comes over this bar at night and will not see her. A crew ashore still hopes to have her back.",
       "art": "wreck",
       "when": {
         "offM": [2500, 60000]
@@ -155,8 +155,8 @@
       "choices": [
         {
           "id": "salvage",
-          "label": "Take her timber",
-          "stake": "Good timber, if the boat gets through the waves. Her owner may ask for it.",
+          "label": "Take what can be saved from her",
+          "stake": "The boat has to get through the waves. Her owner may ask for it.",
           "pays": {
             "hours": 2
           },
@@ -254,7 +254,7 @@
       "title": "He Knows This Timber",
       "who": "The owner of the wreck",
       "ask": "He wants back the 4 timber you took from his ship.",
-      "brief": "By law you may keep it. He lost his ship, and he still owes money for her.",
+      "matters": "By law you may keep it. He lost his ship, he still owes for her, and he has nothing to build the next one with.",
       "art": "quay-figure",
       "text": [
         "A man in a good coat gone at the elbows is looking at the timber on your deck. He knows each plank by its knots. The pinco was his, and so was the debt on her.",
@@ -322,22 +322,22 @@
       "at": "quay",
       "title": "The Pilot You Saved",
       "who": "A harbour pilot",
-      "ask": "Your cask saved his ship. He offers you his father’s green lantern.",
-      "brief": "He had forty people aboard and the sun in his eyes. Then he saw your cask.",
+      "ask": "Your cask saved his ship. He has come to the quay to find you.",
+      "matters": "Forty people went ashore that morning and complained about the weather. Only he knows how close it was.",
       "art": "quay-figure",
       "text": [
         "“There is a cask on the bar,” says the pilot, “with a rag on it. I had forty people aboard and the sun in my eyes.” He turns his cap round once. “They tell me it is your cask.”",
-        "He has a lantern under his arm, old bronze, with glass the green of shallow water."
+        "He has something under his arm, wrapped in sailcloth. It was his father’s."
       ],
       "choices": [
         {
           "id": "lantern",
-          "label": "Take the lantern",
-          "stake": "Your ship carries a green light from now on.",
+          "label": "Take what he has brought",
+          "stake": "He owes you nothing any more.",
           "ends": [
             {
-              "brief": "It burns green and very steady. Your crew hang it at the stern and stand looking at it.",
-              "text": "It burns green and very steady. Your people hang it aft and stand about looking at it, hands in their belts, like men who have never admired anything in their lives.",
+              "brief": "It is his father’s lantern. It burns green and very steady. Your crew hang it at the stern and stand looking at it.",
+              "text": "It is old bronze, with glass the green of shallow water, and it burns very steady. Your people hang it aft and stand about looking at it, hands in their belts, like men who have never admired anything in their lives.",
               "ornament": "lantern-green"
             }
           ]
@@ -345,7 +345,7 @@
         {
           "id": "keep-buoy",
           "label": "Ask him to look after the cask instead",
-          "stake": "No lantern. He keeps the cask painted, and people hear of it.",
+          "stake": "You take nothing from him. The cask stays painted.",
           "ends": [
             {
               "brief": "He gives his word, and tells every pilot in the harbour whose cask it is.",
@@ -367,7 +367,7 @@
       "title": "A Statue in the Net",
       "who": "Two brothers in a fishing boat",
       "ask": "They have caught an old bronze statue. They ask you what to do with it.",
-      "brief": "One brother wants it gone before dark. The other wants to sell it to be melted for cannon.",
+      "matters": "Somebody made him two thousand years ago. By tonight he may be a cannon.",
       "art": "bronze-hand",
       "when": {
         "coasts": [
@@ -388,7 +388,7 @@
         {
           "id": "buy",
           "label": "Buy the hand, let the rest sink",
-          "stake": "You own a bronze hand. Somebody in Naples may want it.",
+          "stake": "The hand stays with you. The rest of him goes back to the sea.",
           "pays": {
             "silverMinor": 600
           },
@@ -408,7 +408,7 @@
         {
           "id": "back",
           "label": "Help them put it back in the sea",
-          "stake": "The statue is safe. The brothers paint its hand on your sail.",
+          "stake": "The statue is safe, and nobody melts it.",
           "pays": {
             "hours": 2
           },
@@ -446,7 +446,7 @@
       "title": "The Scholar and the Hand",
       "who": "Canon Ruoppolo of Naples",
       "ask": "He has studied this statue for thirty years. He wants the bronze hand.",
-      "brief": "He holds it for a long time and does not speak. He is not a rich man.",
+      "matters": "He is seventy, and his book lacks its last chapter. This is the first piece of the man he has ever touched.",
       "art": "tavern",
       "text": [
         "Canon Ruoppolo of Naples has heard about the hand. He has been writing a book for thirty years about a man he has never seen, and he would like, very much, to hold his hand.",
@@ -456,7 +456,7 @@
         {
           "id": "give",
           "label": "Give it to him",
-          "stake": "You ask for nothing. He will thank you in his own way.",
+          "stake": "You ask for nothing.",
           "ends": [
             {
               "brief": "Next year his book is printed, with your name in it. He sends your ship a carved lion.",
@@ -468,7 +468,7 @@
         {
           "id": "sell",
           "label": "Sell it to him",
-          "stake": "He will pay, but it is more than he can afford.",
+          "stake": "It is more than he can afford, and people will hear of it.",
           "ends": [
             {
               "brief": "He pays in small coins from three pockets. Then he carries the hand home in both arms.",
@@ -492,7 +492,7 @@
       "title": "A Light on the Dark Coast",
       "who": "Somebody with a lantern",
       "ask": "No lighthouse stands here. Somebody may need help, or it may be a trap.",
-      "brief": "Robbers sometimes use a false light to draw ships onto the rocks.",
+      "matters": "Robbers use such lights to draw ships onto the rocks. If this one is honest, somebody out there needs it.",
       "art": "false-light",
       "when": {
         "night": true,
@@ -575,8 +575,8 @@
       "at": "quay",
       "title": "The Boy’s Father Is Home",
       "who": "A father and his son",
-      "ask": "The boy’s light brought his father home. They offer you the lantern.",
-      "brief": "The boy holds it out to you, but he does not let go of it.",
+      "ask": "The boy’s light brought his father home. They have come to thank you.",
+      "matters": "For one night a boy with a stick was the only lighthouse on this coast. Other boats have asked about him since.",
       "art": "quay-figure",
       "text": [
         "The father was becalmed. He says it as though it were a fault of character. He saw the light at four in the morning, when he had stopped looking for one.",
@@ -586,7 +586,7 @@
         {
           "id": "refuse",
           "label": "Tell the boy to keep his light burning",
-          "stake": "You take nothing. His family will remember you.",
+          "stake": "You take nothing. The light stays where it is needed.",
           "ends": [
             {
               "brief": "He nods, like a man with a job. His father shakes your hand for a long time.",
@@ -602,7 +602,7 @@
         {
           "id": "glass",
           "label": "Buy a proper glass for his light",
-          "stake": "A better light for him, and one like it for your ship.",
+          "stake": "Boats will see him from much farther out.",
           "pays": {
             "silverMinor": 700
           },
@@ -624,7 +624,7 @@
       "title": "A Man in Chains",
       "who": "An escaped galley slave, swimming",
       "ask": "He is swimming away from a prison ship. Its boat is looking for him.",
-      "brief": "There is an iron ring on his ankle. If you hide him, the officer in the boat will ask you questions.",
+      "matters": "If they catch him, he rows until he dies. If you hide him, their officer will come and ask you questions.",
       "art": "swimmer",
       "when": {
         "offM": [2500, 40000]
@@ -697,7 +697,7 @@
         {
           "id": "point",
           "label": "Hand him over to the prison ship",
-          "stake": "He goes back to the oar. You are paid a reward.",
+          "stake": "He goes back to the oar. The officer pays for such things.",
           "ends": [
             {
               "brief": "They pull him in. He does not shout. As the boat passes, he looks at each of your crew in turn.",
@@ -718,7 +718,7 @@
       "title": "A Free Man’s Gift",
       "who": "A barber with a message",
       "ask": "The man you helped got away. He left you his iron ring.",
-      "brief": "It is sawn through and polished like silver.",
+      "matters": "He walked inland with nothing, and still sent this. Others are on the oars tonight, and wonder if anybody gets away.",
       "art": "tavern",
       "text": [
         "The barber finishes your left side and stops. “A man passed through,” he says. “He left this for a captain whose boatswain is a poor judge of turtles.”",
@@ -728,7 +728,7 @@
         {
           "id": "hang",
           "label": "Hang it over the ship’s bell",
-          "stake": "Your crew give the ship a new name to go with it.",
+          "stake": "Everybody who comes aboard will ask about it.",
           "ends": [
             {
               "brief": "People ask what it is. “A turtle left it,” says your crew. The ship is soon called Turtle.",
@@ -740,7 +740,7 @@
         {
           "id": "pass-on",
           "label": "Leave it for the next man who needs hope",
-          "stake": "The barber shows it to runaways and will remember you. Merchants will not like it.",
+          "stake": "The barber shows it to runaways. Merchants will not like it.",
           "ends": [
             {
               "brief": "The barber hangs it behind his bottles. Now and then a customer looks at it for a little too long.",
@@ -762,7 +762,7 @@
       "title": "A Pirate Asks for Help",
       "who": "A pirate captain, under a white flag",
       "ask": "She asks for 3 olive oil and 2 wine to treat her wounded.",
-      "brief": "She could have attacked you an hour ago, and did not. She has come over alone.",
+      "matters": "Nine of her crew are bleeding below. She knows what helping her can cost you among honest merchants.",
       "art": "xebec",
       "when": {
         "offM": [6000, 400000]
@@ -822,7 +822,7 @@
         {
           "id": "decline",
           "label": "Refuse, with your guns ready",
-          "stake": "She leaves in peace. Merchants approve.",
+          "stake": "She leaves in peace. Her wounded wait.",
           "ends": [
             {
               "brief": "“Quite right,” she says, and goes. Her ship keeps away from yours all night.",
@@ -839,21 +839,21 @@
       "at": "quay",
       "title": "The Pirate Pays Her Debt",
       "who": "A fish seller with a note",
-      "ask": "The pirate captain you helped sends you a black silk pennant.",
-      "brief": "The note says only “Friday”. A drawing shows where to hang the silk.",
+      "ask": "The pirate captain you helped keeps her word. Something came with the fish.",
+      "matters": "A pirate who pays her debts is a dangerous friend to have in public. The fish seller has not seen anything.",
       "art": "quay-figure",
       "text": [
         "“Not that one,” says the fish-seller, and gives you a different basket. Under the fish there is a folded paper in a beautiful hand. It says: Friday.",
-        "Under the paper there is a length of black silk, and a drawing of where on a ship to put it."
+        "Under the paper there is a small dark parcel, and a drawing of where on a ship to put what is in it."
       ],
       "choices": [
         {
           "id": "fly",
-          "label": "Keep the black pennant",
-          "stake": "Your ship can fly it. Merchants will not like it.",
+          "label": "Keep what she has sent",
+          "stake": "Everybody will see where it came from. Merchants will not like it.",
           "ends": [
             {
-              "brief": "The silk is the best thing in your flag locker. The fish is good too.",
+              "brief": "It is a long black pennant, of the best silk in your flag locker. The fish is good too.",
               "text": "The silk is the best thing in your flag locker. The fish, you find later, is also excellent.",
               "ornament": "pennant-black",
               "standing": -2
@@ -863,7 +863,7 @@
         {
           "id": "news",
           "label": "Send it back and ask for news",
-          "stake": "No pennant. She names a clerk who sells secrets, and you report him.",
+          "stake": "You keep nothing of hers. You ask what she hears in the harbours.",
           "ends": [
             {
               "brief": "Two lines come back: a clerk who sells secrets, and a recipe for fish. You report the clerk.",
@@ -882,7 +882,7 @@
       "title": "Pilgrims Without Water",
       "who": "The captain of a crowded pilgrim ship",
       "ask": "Her water has run out. She asks for supplies and her position.",
-      "brief": "She carries pilgrims for Mecca and pilgrims for Jerusalem. Each side blames the other for the empty barrel.",
+      "matters": "They have waited half their lives for this journey. Two days without water would end it for the oldest.",
       "art": "saique",
       "when": {
         "coasts": [
@@ -964,7 +964,7 @@
       "title": "A Letter from the Pilgrims",
       "who": "A letter writer in Alexandria",
       "ask": "Both groups of pilgrims thank you, in one letter.",
-      "brief": "Each side wrote half of it. The halves are sewn together with string.",
+      "matters": "They had shared a ship for weeks and an opinion never. This is the first thing they made together.",
       "art": "letter",
       "text": [
         "The letter-writer reads it to you, since that is what he is paid for. One half says you will be remembered at Arafat. The other half says you will be remembered at the Sepulchre. The join in the middle is stitched with sail twine.",
@@ -974,7 +974,7 @@
         {
           "id": "frame",
           "label": "Hang it in your cabin",
-          "stake": "Its colour gives you an idea for the ship’s paint.",
+          "stake": "You will look at it every morning.",
           "ends": [
             {
               "brief": "The ink fades but the stitches hold. Your painter mixes the same ivory for the hull.",
@@ -986,7 +986,7 @@
         {
           "id": "reply",
           "label": "Pay for an answer to both groups",
-          "stake": "You pay the letter writer. He gives the silver back.",
+          "stake": "You pay the letter writer, and each side gets its answer.",
           "pays": {
             "silverMinor": 300
           },
@@ -1014,7 +1014,7 @@
       "title": "A Cask Marked “Do Not Open”",
       "who": "A floating cask with a notice",
       "ask": "The notice asks finders to write down where they saw it.",
-      "brief": "It says so in five languages: do not open, do not drink. Your cook has already fetched a hammer.",
+      "matters": "Somebody packed this with great care and waits for word of it. Nobody has written to them yet.",
       "art": "cask",
       "when": {
         "offM": [3000, 400000]
@@ -1092,7 +1092,7 @@
       "title": "The Lady of the Casks",
       "who": "Madame d’Aubarède, who studies the sea",
       "ask": "She asks exactly where you found her cask, and what you did with it.",
-      "brief": "She has thrown sixty-one casks into the sea to learn where the currents go.",
+      "matters": "Captains still guess what the current does. She has put fifteen years into not guessing.",
       "art": "chart-table",
       "text": [
         "Madame d’Aubarède has thrown sixty-one casks into the sea at Marseille, one each quarter day, to see where it takes them. The harbour thinks she is mourning somebody. She is measuring.",
@@ -1118,7 +1118,7 @@
         {
           "id": "polish",
           "label": "Leave out anything awkward",
-          "stake": "She pays you. Her map may be a little wrong.",
+          "stake": "It is easier to say. Her map may be a little wrong.",
           "ends": [
             {
               "brief": "She writes it down, then adds a small question mark. She thanks you warmly, and pays.",
@@ -1137,8 +1137,8 @@
       "pool": true,
       "title": "Treasure or Rubbish?",
       "who": "Three fishers, rowing for a grey lump",
-      "ask": "You have both seen it. It may be ambergris, worth a lot of silver.",
-      "brief": "They are nearer. You are faster. It smells terrible either way.",
+      "ask": "You have both seen it. It may be ambergris, or it may be nothing.",
+      "matters": "The three share one boat with a hole in it. You have a ship, and it is your crew who are grinning.",
       "art": "gulls",
       "when": {
         "offM": [8000, 400000]
@@ -1151,7 +1151,7 @@
         {
           "id": "race",
           "label": "Get there first and take it",
-          "stake": "All of it is yours, if it is worth anything. The fishers get nothing.",
+          "stake": "All of it is yours, whatever it is. The fishers get nothing.",
           "ends": [
             {
               "share": 50,
@@ -1175,7 +1175,7 @@
         {
           "id": "share",
           "label": "Share it with them, half each",
-          "stake": "Half the silver if it is real. Some fish if it is not.",
+          "stake": "Half each, whatever it is.",
           "ends": [
             {
               "share": 50,
@@ -1205,7 +1205,7 @@
         {
           "id": "naturalist",
           "label": "Ask your naturalist first",
-          "stake": "You check it together, then share what it is worth.",
+          "stake": "You find out together what it is, then you share it.",
           "needs": {
             "officer": "naturalist"
           },

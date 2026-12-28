@@ -2,13 +2,14 @@ import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { readNews } from '../captainLog/serverLog';
 import type { Town } from '../chart';
-import { loadLater } from '../later';
+import { loadLater, twice } from '../later';
 import { mass, soloInventory, soloPart, type Manifest } from '../markets';
+import type { Moment } from '../captainLog/moments';
 import { newCommandId, OrderRefused, read, requestInventory } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Giver, QuestMark } from '../quest/questMark';
 import type { Reading } from '../sailing';
-import type { SoloStore } from '../soloStore';
+import { keepNote, memoryStore, type SoloStore } from '../soloStore';
 import type { Dress } from './dress';
 import type * as Engine from './engine';
 import { applyStory, type ServerStory, type StoryNews } from './serverStory';
@@ -20,6 +21,10 @@ import type { QuestPin } from '../quest/questPins';
 const LOOK_MS = 1000;
 /** How often the server is asked whether something waits at sea, once it is time. */
 const ASK_MS = 180_000;
+/** A lost answer is asked for again after this long. */
+const AGAIN_MS = 20_000;
+/** Thanks older than this are no news: they were earned before this page could tell of them. */
+const FRESH_MS = 86_400_000;
 
 /** Something the captain may open here, or sail to. */
 export interface Call {
@@ -59,7 +64,14 @@ interface StoryReceipt {
  */
 export function useStories(o: {
   online: boolean;
+  /** The online captain this tab sails, when it is known. */
+  captain: number | null;
   store: SoloStore;
+  /** Where this browser keeps an order until its answer is here. */
+  settings: SoloStore;
+  /** The story that is open on the screen: it tells what came of it itself. */
+  reading(): string | undefined;
+  tell(news: readonly Moment[]): void;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
   /** A fight, a chase or a berth in hand: no new story begins. */
@@ -120,6 +132,7 @@ export function useStories(o: {
     }
     engine.value = loaded;
     thank();
+    thanks();
   }
   function heard(news: StoryNews) {
     newest = Math.max(newest, news.version);
@@ -127,6 +140,7 @@ export function useStories(o: {
     if (next) {
       known.value = next;
       stale = next.version < newest;
+      thanks();
     } else if (!stale) {
       stale = true;
       void o.refetch();
@@ -164,6 +178,7 @@ export function useStories(o: {
     const at = situation(ship);
     clock.value = at;
     if (!engine.value || !known.value) return;
+    void recover(at.now);
     if (o.busy()) return;
     if (o.online) ask(at, ship.range);
     else if (!o.docked.value || at.docked) draw(at);
@@ -238,7 +253,50 @@ export function useStories(o: {
   });
 
   /** An order stays the same, with its number and epoch, until the server has answered it, so a lost answer cannot spend twice. */
-  const order = shallowRef<{ commandId: string; epoch: number; encounter: string; choice: string }>();
+  interface Sent {
+    readonly commandId: string;
+    readonly epoch: number;
+    readonly encounter: string;
+    readonly choice: string;
+  }
+  const notes = o.online && !o.captain ? memoryStore() : o.settings;
+  const sentKey = 'maestrale.captain.story.sent.v1.' + (o.captain ?? 'solo');
+  const order = shallowRef<Sent | undefined>(o.online ? lastSent() : undefined);
+  function lastSent(): Sent | undefined {
+    try {
+      const sent = JSON.parse(notes.getItem(sentKey) || 'null') as Sent | null;
+      return sent?.commandId && sent.encounter && sent.choice ? sent : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  function sending(next: Sent | undefined) {
+    order.value = next;
+    keepNote(notes, sentKey, next ? JSON.stringify(next) : '');
+  }
+  let pending = false;
+  let recoveredAt = -Infinity;
+  /** What came of a choice whose page is closed. It waits its turn with the other news. */
+  async function announce(told: Told) {
+    const { storyMoment } = await twice(() => import('./outlook'));
+    const state = known.value?.state;
+    const moment = state && storyMoment(told.encounter, told, state, clock.value?.now ?? Date.now());
+    if (moment) o.tell([moment]);
+  }
+  /** The server settled a choice and its answer never got here: a lost connection, or a reload. The same order brings the same receipt. */
+  async function recover(now: number) {
+    const sent = order.value;
+    if (!sent || pending || now - recoveredAt < AGAIN_MS || o.reading() === sent.encounter) return;
+    if (!known.value!.state.done.some(([id]) => id === sent.encounter)) return;
+    recoveredAt = now;
+    await choose(sent.encounter, sent.choice).then(announce, () => undefined);
+  }
+  /** A town in trouble thanks a captain with its sale, so no page of a story is open to say so. */
+  function thanks() {
+    const row = known.value?.state.done.find(([id]) => id === 'town-crisis');
+    if (!row || !engine.value || (clock.value?.now ?? Date.now()) - row[3] > FRESH_MS) return;
+    void announce({ encounter: row[0], choice: row[1], end: row[2], silverMinor: 0, standing: 0, goods: {} });
+  }
   const unanswered = (encounter: string) => (order.value?.encounter === encounter ? order.value.choice : undefined);
   async function choose(encounter: string, choice: string): Promise<Told> {
     if (!o.online) {
@@ -250,25 +308,27 @@ export function useStories(o: {
       const end = story.state.done.at(-1)![2];
       return { encounter, choice, end, silverMinor: told.silverMinor, standing: told.standing, goods: told.goods };
     }
-    if (unanswered(encounter) !== choice)
-      order.value = { commandId: newCommandId(), epoch: epoch(), encounter, choice };
+    if (unanswered(encounter) !== choice) sending({ commandId: newCommandId(), epoch: epoch(), encounter, choice });
     const sent = order.value!;
+    pending = true;
     try {
       const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', { ...sent });
-      order.value = undefined;
+      sending(undefined);
       const goods = Object.fromEntries(
         Object.entries(receipt).flatMap(([key, units]) => (key.startsWith('good:') ? [[key.slice(5), units]] : [])),
       ) as Record<string, number>;
       return { encounter, choice, end: receipt.end, silverMinor: receipt.silverMinor, standing: receipt.change, goods };
     } catch (e) {
       if (e instanceof OrderRefused) {
-        order.value = undefined;
+        sending(undefined);
         // It never arrived before the ship came back under a new epoch: nothing was taken, so it goes out anew.
         if (e.refusal.code === 'superseded' && sent.epoch !== epoch()) return choose(encounter, choice);
       }
       // The server may have settled it all the same, so the log reads the stories again until it is told.
       else stale = true;
       throw e;
+    } finally {
+      pending = false;
     }
   }
   function epoch() {
@@ -306,6 +366,7 @@ export function useStories(o: {
     if (state === story.state) return;
     saveSoloStory(o.store, { ...story, state });
     keepSolo({ ...story, state });
+    thanks();
   }
   /** What the captain can lay out now. Online the answer also sets the purse on the plate. */
   async function means(): Promise<Manifest> {
@@ -330,6 +391,8 @@ export function useStories(o: {
     scene,
     pins,
     choose,
+    /** For a page that closed before its answer came. */
+    announce,
     /** The choice that was sent here and has no answer yet: it can be asked for again. */
     unanswered,
     look,
