@@ -205,7 +205,8 @@ export function brought(told: Settled, choice: Choice, end: End, port: string, e
         'Beside your silver. It counts for all your own captains.' + (told.standing === nominal ? '' : ' ' + LIMITS),
       ),
     );
-  else if (nominal) gains.push(item('standing', -1, 'Fleet standing unchanged', LIMITS));
+  // It cost nothing either.
+  else if (nominal) gains.push(item('standing', 1, 'Fleet standing unchanged', LIMITS));
   if (end.regard)
     gains.push(
       item(

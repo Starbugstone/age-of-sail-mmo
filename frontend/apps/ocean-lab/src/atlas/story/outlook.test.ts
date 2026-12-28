@@ -188,7 +188,8 @@ describe('what a page says after a choice', () => {
       sfax,
       'pennant-saffron',
     );
-    expect(list[2]).toMatchObject({
+    expect(list[2]).toEqual({
+      kind: 'standing',
       what: 'Fleet standing unchanged',
       where: `It stays between −100 and 100, and all stories together move it by ${storyRules.standingCap} at most.`,
     });

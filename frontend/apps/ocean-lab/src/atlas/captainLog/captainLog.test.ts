@@ -418,6 +418,18 @@ describe('useCaptainLog', () => {
       'it stays where it is being read',
     ).toEqual(['paid']);
   });
+  it('keeps a sheet on the screen when a story page has shown its own reward', () => {
+    const store = memoryStore();
+    const [here, there] = [mount(true, store), mount(true, store)];
+    here.tell([prize('a')]);
+    here.shown();
+    here.shown('story:b');
+    there.shown('c');
+    const key = rewardKey(12);
+    window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: store.getItem(key) }));
+    expect(here.news.value.map((m) => m.reward!.key)).toEqual(['a']);
+    expect(here.wasShown('story:b')).toBe(true);
+  });
   it('asks for a look at a new sight and never writes it itself', async () => {
     const book = mount(true);
     ship.value = offVenice;

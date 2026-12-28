@@ -161,7 +161,8 @@ describe('the pages of a story', () => {
             goods: end.gives?.goods ?? {},
           };
           for (const g of brought(told, c, end, 'gn-3128760'))
-            if (!g.loss && g.what !== 'Thanks, and no second gift') expect(g.what, `${e.id}:${c.id}`).toMatch(gain);
+            if (!g.loss && !['Thanks, and no second gift', 'Fleet standing unchanged'].includes(g.what))
+              expect(g.what, `${e.id}:${c.id}`).toMatch(gain);
         }
   });
   it('still say every cost, risk and deadline', async () => {

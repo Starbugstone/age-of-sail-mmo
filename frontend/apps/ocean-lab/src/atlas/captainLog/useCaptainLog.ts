@@ -195,7 +195,8 @@ export function useCaptainLog(o: {
     /** The first news is on the screen, or a page has shown this reward itself. */
     shown(reward = news.value[0]?.reward?.key) {
       if (!reward) return;
-      showing = reward;
+      // A page that shows its own takes nothing off the screen.
+      if (reward === news.value[0]?.reward?.key) showing = reward;
       rewards.shown(reward);
     },
     wasShown: (reward: string) => rewards.read().told.includes(reward),

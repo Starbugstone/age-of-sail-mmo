@@ -83,7 +83,9 @@ function count() {
  * slip moves into the window that is open.
  */
 async function lay() {
-  host.value = [...document.querySelectorAll<HTMLElement>('dialog:modal')].at(-1) ?? home.value;
+  // Not into a window from outside the game, such as the one that asks for the password again.
+  const game = home.value?.parentElement;
+  host.value = [...(game?.querySelectorAll<HTMLElement>('dialog:modal') ?? [])].at(-1) ?? home.value;
   await nextTick();
   if (!slip.value?.isConnected) return;
   if (!slip.value.matches(':popover-open')) slip.value.showPopover();
@@ -112,7 +114,9 @@ async function show() {
 }
 /** A window opened or closed under it. */
 const windows = new MutationObserver((changes) => {
-  const some = (nodes: Iterable<Node>) => [...nodes].some((n) => n instanceof HTMLDialogElement);
+  // A visit ashore takes its windows with it when it goes.
+  const some = (nodes: Iterable<Node>) =>
+    [...nodes].some((n) => n instanceof Element && (n.matches('dialog') || n.querySelector('dialog')));
   if (!changes.some((c) => some(c.type === 'attributes' ? [c.target] : [...c.addedNodes, ...c.removedNodes]))) return;
   fresh.value = false;
   void lay();
