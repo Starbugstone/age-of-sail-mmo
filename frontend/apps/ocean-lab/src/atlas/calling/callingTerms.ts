@@ -1,19 +1,15 @@
 import { paths } from '../captainLog/logRules';
 import type { Trait } from '../company/traits';
 import { portRange } from '../portSearch';
-import { silver } from '../tradeDesk';
 import { goodName, townName } from './callingGuide';
 import {
   callings,
   endOf,
-  lengthKm,
   levelOf,
   levels,
   needed,
-  payFor,
   portOf,
   rates,
-  spanOf,
   workById,
   type CallingId,
   type CallingRecord,
@@ -36,53 +32,37 @@ export function passage(km: number) {
   return portRange(km * 1000) + ', about ' + (minutes < 90 ? minutes + ' min' : hours + ' h');
 }
 
-/** What choosing this end does, line by line, worked out from the rules. */
+/** What a captain has to know before choosing this end: where it leads, and what it costs. What it brings is told when it is done. */
 export interface Outcome {
-  readonly pay: string;
-  /** Where the silver is, and how far that is from the last leg. */
+  /** Where it is handed over, and how far that is from the last leg. */
   readonly where: string;
-  readonly lines: readonly { readonly good: boolean; readonly text: string }[];
+  readonly costs: readonly string[];
 }
-/** `renown` is what the log adds, for a patron it does not have yet. */
-export function outcome(offer: Offer, end: 0 | 1, record: CallingRecord, renown = 0): Outcome {
+export const firstName = (patron: string) => patronById.get(patron)!.name.replace(/ .*/, '');
+const aCaptain = (id: CallingId) => {
+  const name = id === 'merchants' ? 'friend of the merchants' : callingName(id).toLowerCase();
+  return (/^[aeiou]/.test(name) ? 'an ' : 'a ') + name;
+};
+export function outcome(offer: Offer, end: 0 | 1, record: CallingRecord): Outcome {
   const work = workById.get(offer.work)!;
-  const { to, friend, crosses, calling = work.calling } = endOf(offer, end);
+  const { to, crosses, calling = work.calling } = endOf(offer, end);
   const port = townName(portOf(offer, end));
   const last = work.legs.includes('near') ? 'near' : 'there';
   const away = to === last ? 0 : last === 'near' || to === 'near' ? offer.nearKm : offer.km;
-  const lines = [{ good: true, text: `${spanOf(offer.span).xp} experience as ${callingName(calling).toLowerCase()}` }];
-  const regard = (id: string) => record.regard[id] ?? 0;
-  const first = (id: string) => patronById.get(id)!.name.replace(/ .*/, '');
-  const share = rates.regardPercent + '%';
-  if (renown) lines.push({ good: true, text: `${renown} renown, for your first work with ${first(work.patron)}` });
-  if (friend)
-    lines.push({
-      good: true,
-      text: first(friend) + (regard(friend) > 0 ? ' stays your friend' : ` becomes a friend, and pays ${share} more`),
-    });
+  const costs: string[] = [];
   if (crosses)
-    lines.push({
-      good: false,
-      text: first(crosses) + (regard(crosses) < 0 ? ' stays cross with you' : ` is let down, and pays ${share} less`),
-    });
-  return {
-    pay: silver(payFor(offer, end, record)),
-    where: away ? port + ', ' + passage(away) : 'Right here in ' + port,
-    lines,
-  };
+    costs.push(
+      firstName(crosses) +
+        ((record.regard[crosses] ?? 0) < 0
+          ? ' stays cross with you'
+          : ` is let down, and pays you ${rates.regardPercent}% less from then on`),
+    );
+  // It is no loss, but a captain who follows one calling wants to know.
+  if (calling !== work.calling)
+    costs.push(`It counts as the work of ${aCaptain(calling)}, not of ${aCaptain(work.calling)}`);
+  return { where: away ? port + ', ' + passage(away) : 'Right here in ' + port, costs };
 }
 
-/** What a paper on the board promises: both ends, the way there and what it teaches. */
-export function terms(offer: Offer, record: CallingRecord) {
-  const pays = [payFor(offer, 0, record), payFor(offer, 1, record)] as const;
-  const [low, high] = [Math.min(...pays), Math.max(...pays)];
-  return {
-    pay: low === high ? silver(low) : silver(low) + ' to ' + silver(high),
-    way: passage(offer.km),
-    km: Math.min(lengthKm(offer, 0), lengthKm(offer, 1)),
-    xp: spanOf(offer.span).xp,
-  };
-}
 /** What a captain must bring that the board's port has: said before the paper is taken. */
 export const bring = (offer: Offer) =>
   offer.good ? `Buy ${needed(offer, 'sell')} ${goodName(offer.good)} here first. What they earn is yours.` : '';

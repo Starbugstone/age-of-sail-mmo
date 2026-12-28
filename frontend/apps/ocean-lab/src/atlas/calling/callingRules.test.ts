@@ -80,6 +80,9 @@ describe('the papers', () => {
         [w.title, 48],
         [tale.ask, 120],
         [tale.brief, 150],
+        // Read before the paper is taken, on a phone: three or four short sentences.
+        [tale.before, 320],
+        [tale.matters, 140],
         [tale.turn, 150],
         ...tale.ends.flatMap((e): [string, number][] => [
           [e.name, 48],
