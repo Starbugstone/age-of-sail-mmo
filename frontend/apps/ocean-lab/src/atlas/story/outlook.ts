@@ -223,7 +223,7 @@ export function follows(id: string, end: End, state: StoryState | undefined, now
   const arc = arcs.find((a) => a.id === tale);
   const part = arc && step ? `Part ${step} of ${arc.steps} is done. ` : '';
   if (id === 'town-crisis') return 'Sales still count for the town until the outbreak ends.';
-  if (thread) return `${part}${end.then!.task} ${whither(thread, now)}.`;
+  if (thread) return `${part}${end.then.task} ${whither(thread, now)}.`;
   return arc ? 'This tale is told to its end.' : 'This story is over.';
 }
 /** The same news as a slip, for an answer that came when its page was closed (useStories.ts). */
