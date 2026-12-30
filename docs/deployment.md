@@ -302,10 +302,12 @@ Then enable polling again. The installer keeps the configuration, the secrets an
 
 ## Where the files come from
 
-These are unchanged copies from [`Starbugstone/test-auto-deploy`](https://github.com/Starbugstone/test-auto-deploy) at commit `9e94f20`, the same controller Tumbleworks runs. Fix problems there first, then copy them here:
+These are copies from [`Starbugstone/test-auto-deploy`](https://github.com/Starbugstone/test-auto-deploy) at commit `9e94f20`, the same controller Tumbleworks runs. `deploy.php` and `deploy-test.php` also have later fixes for links and log files. The other files are unchanged. Fix problems there first, then copy them here:
 
 - `scripts/o2switch/` except `config.example.json`, which names this repository and the lab's build output
 - `tests/o2switch/` `deploy-test.php`, `health-test.php`, `setup-test.php`, `install-test.sh`, `setup-terminal-test.py`
+
+A commit isn't deployed if it has a link that leads outside the repository or to nothing. Replace links from `backend/` to the rest of the repository with real files, because the controller moves `backend/` away from them.
 
 The template's [setup guide](https://github.com/Starbugstone/test-auto-deploy/blob/main/docs/o2switch-setup.md) covers the controller in more depth, including troubleshooting. The template repository is private, so its links need your GitHub login.
 
